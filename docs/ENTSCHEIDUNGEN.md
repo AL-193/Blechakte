@@ -4,6 +4,7 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-10 | Releases als Debug-APK, erstes Release „Alpha 0.1“ (`v0.1.0-alpha`) | Noch kein Release-Signaturschlüssel eingerichtet. Ein Tag `v*` baut per GitHub Actions die APK und legt das Release an; Tags mit Bindestrich sind Vorabversionen. Vor einer Play-Store-Version auf signierte Release-Builds umstellen. |
 | 2026-11-10 | Adresse per Standort in M1 vorgezogen, Preisabruf bleibt M4 | Nur auf Knopfdruck, keine gespeicherten Koordinaten. Fused Location (Google-Dienste) mit Rückfall auf den Android-Standortdienst; Adresse über den Android-Geocoder, ohne API-Schlüssel. |
 | 2026-11-10 | App-Backups müssen auf dem Server (M5) importierbar sein | Umstieg von „nur lokal“ auf „mit Server“ ohne Datenverlust. Das Backup-Format ist deshalb eine versionierte Schnittstelle ([BACKUP-FORMAT.md](BACKUP-FORMAT.md)); der Server übernimmt UUIDs, Zeitstempel und Löschmarken unverändert. |
 | 2026-11-10 | Tankkarte per Auswahlliste (UTA, DKV, Firmenkreditkarte, Sonstiges) und vorbelegt | Weniger Tippen: zuletzt genutzte Karte des Fahrzeugs samt Ausschluss-Einstellung wird übernommen; eigene Karten erscheinen künftig in der Liste. |

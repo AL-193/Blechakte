@@ -1,0 +1,63 @@
+name: Release
+
+# Ein gepushtes Tag wie v0.1.0-alpha baut die Debug-APK und legt dazu ein GitHub-Release an.
+# Titel und Beschreibung kommen aus dem annotierten Tag (erste Zeile = Titel, Rest = Notizen):
+#   git tag -a v0.1.0-alpha -m "Alpha 0.1" -m "Was neu ist …"
+#   git push origin v0.1.0-alpha
+# Tags mit Bindestrich (alpha, beta, rc) werden als Vorabversion markiert.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Tag und versionName abgleichen
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
+          case "${TAG#v}" in
+            "$VERSION"|"$VERSION"-*) echo "Tag $TAG passt zu versionName $VERSION" ;;
+            *) echo "::error::Tag $TAG passt nicht zu versionName $VERSION in app/build.gradle.kts"; exit 1 ;;
+          esac
+
+      - name: Tests und Debug-APK
+        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          # actions/checkout holt nur den Commit; die Tag-Nachricht separat laden.
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          TITLE="$(git tag -l --format='%(contents:subject)' "$TAG")"
+          [ -n "$TITLE" ] || TITLE="$TAG"
+          {
+            git tag -l --format='%(contents:body)' "$TAG"
+            echo
+            echo "## Installation"
+            echo
+            echo "\`blechakte-${TAG}-debug.apk\` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben). Benötigt Android 10 oder neuer."
+            echo
+            echo "Es ist eine Debug-Version (\`de.blechakte.debug\`), solange keine Release-Signatur eingerichtet ist. Spätere Debug-Versionen lassen sich darüber installieren, die Daten bleiben erhalten."
+          } > notes.md
+          cp app/build/outputs/apk/debug/app-debug.apk "blechakte-${TAG}-debug.apk"
+          PRERELEASE=""
+          case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+          gh release create "$TAG" "blechakte-${TAG}-debug.apk" --title "$TITLE" --notes-file notes.md --verify-tag $PRERELEASE
