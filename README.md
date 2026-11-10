@@ -29,7 +29,7 @@ Die APK liegt danach unter `app/build/outputs/apk/debug/`. Der Oberflächentest 
 
 Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 
-| Zeitleiste | Tankung mit Tankkarte | Statistik | Export |
+| Zeitleiste | Tankung (Standort-Knopf, Tankkarte) | Statistik | Export |
 | --- | --- | --- | --- |
 | ![Zeitleiste](docs/screenshots/06_zeitleiste.png) | ![Tankung](docs/screenshots/04_tankung_tankkarte.png) | ![Statistik](docs/screenshots/07_statistik.png) | ![Export](docs/screenshots/10_export.png) |
 
