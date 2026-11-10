@@ -26,8 +26,10 @@ object ReceiptArchive {
         return entries.sortedWith(compareBy<LedgerEntry> { it.date }.thenBy { it.odometerKm ?: 0 }).flatMap { e ->
             val vehicle = vehicles[e.vehicleId]
             val folder = sanitize(listOfNotNull(vehicle?.nickname, vehicle?.licensePlate?.takeIf { it.isNotBlank() }).joinToString(" ").ifBlank { "Fahrzeug" })
-            val title = sanitize(e.title.ifBlank { e.categoryLabel }).take(40)
-            val base = "${e.date}_${sanitize(e.kind.label)}_${title}_${Formats.centsPlain(e.amountCents)}EUR"
+            val kind = sanitize(e.kind.label)
+            // Ohne Tankstelle/Anbieter wäre der Titel nur die Art noch einmal („Tankung_Tankung“), dann weglassen.
+            val title = sanitize(e.title.ifBlank { e.categoryLabel }).take(40).takeUnless { it == kind || it == "_" }
+            val base = listOfNotNull(e.date.toString(), kind, title, "${Formats.centsPlain(e.amountCents)}EUR").joinToString("_")
             byOwner[e.id].orEmpty().map { r ->
                 val ext = r.displayName.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 }
                     ?: extensionFor(r.mimeType)

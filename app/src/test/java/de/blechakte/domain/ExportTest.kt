@@ -51,6 +51,14 @@ class ExportTest {
     }
 
     @Test
+    fun `Tankung ohne Tankstelle wiederholt die Art nicht im Dateinamen`() {
+        val e = entry("e1", "2026-11-10", "", 7424)
+        val f = tmp.newFile("a.jpg").apply { writeText("x") }
+        val items = ReceiptArchive.plan(listOf(e), listOf(ReceiptArchive.Receipt("e1", "Foto.jpg", "image/jpeg", f)), vehicles)
+        assertEquals(listOf("Bulli B-AB 123/2026/2026-11-10_Tankung_74,24EUR.jpg"), items.map { it.path })
+    }
+
+    @Test
     fun `ZIP enthält index_csv mit Pfaden und alle Belege`() {
         val e = entry("e1", "2026-01-02", "Shell", 5000)
         val f = tmp.newFile("a.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
