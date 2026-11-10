@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -64,7 +65,11 @@ import java.time.LocalDate
 
 data class ExportData(val vehicles: List<VehicleEntity>, val ledger: List<LedgerEntry>)
 
-class ExportViewModel(repository: BlechakteRepository, private val service: ExportService) : ViewModel() {
+class ExportViewModel(
+    repository: BlechakteRepository,
+    private val service: ExportService,
+    private val handle: SavedStateHandle,
+) : ViewModel() {
     val data: StateFlow<ExportData?> = combine(repository.vehicles(), repository.ledger) { v, l ->
         val live = v.map { it.id }.toSet()
         ExportData(v, l.filter { it.vehicleId in live })
@@ -72,6 +77,14 @@ class ExportViewModel(repository: BlechakteRepository, private val service: Expo
 
     var vehicleId by mutableStateOf<String?>(null)
     var period by mutableStateOf(Period.ALL)
+
+    // Passwörter bewusst nur im ViewModel, nicht im gespeicherten Zustand (der landet im Klartext im Bundle).
+    var password by mutableStateOf("")
+    var passwordRepeat by mutableStateOf("")
+
+    /** Passwort des offenen Backup-Auftrags; null, wenn keiner offen ist oder der Prozess zwischendurch beendet wurde. */
+    private var pendingBackupPassword: String? = null
+
     var busy by mutableStateOf(false)
         private set
     var message by mutableStateOf<String?>(null)
@@ -114,9 +127,33 @@ class ExportViewModel(repository: BlechakteRepository, private val service: Expo
         run({ "${it as Int} Belege als ZIP exportiert." }) { service.writeReceipts(uri, selected(d), vehicleInfo(d)) }
     }
 
-    fun backup(uri: Uri, password: String) {
-        run({ if (password.isEmpty()) "Backup erstellt." else "Verschlüsseltes Backup erstellt." }) {
-            service.writeBackup(uri, password.takeIf { it.isNotEmpty() }?.toCharArray())
+    /** Merkt den Auftrag vor dem Speicherdialog vor und liefert den vorgeschlagenen Dateinamen. */
+    fun startBackup(today: LocalDate): String {
+        pendingBackupPassword = password
+        val encrypted = password.isNotEmpty()
+        handle[KEY_BACKUP_ENCRYPTED] = encrypted
+        return "blechakte-backup-$today.${if (encrypted) "blechakte" else "zip"}"
+    }
+
+    fun backupCancelled() {
+        pendingBackupPassword = null
+        handle.remove<Boolean>(KEY_BACKUP_ENCRYPTED)
+    }
+
+    fun backup(uri: Uri) {
+        val wantedEncryption = handle.remove<Boolean>(KEY_BACKUP_ENCRYPTED)
+        val pw = pendingBackupPassword ?: if (wantedEncryption == false) "" else null
+        pendingBackupPassword = null
+        if (pw == null) {
+            // Prozess wurde während des Speicherdialogs beendet, das Passwort ist weg. Nie still
+            // unverschlüsselt schreiben; die angelegte leere Datei wieder entfernen.
+            run({ "Backup abgebrochen, weil Blechakte zwischendurch beendet wurde. Bitte Passwort erneut eingeben und noch einmal speichern." }) {
+                service.discard(uri)
+            }
+            return
+        }
+        run({ if (pw.isEmpty()) "Backup erstellt." else "Verschlüsseltes Backup erstellt." }) {
+            service.writeBackup(uri, pw.takeIf { it.isNotEmpty() }?.toCharArray())
         }
     }
 
@@ -127,20 +164,22 @@ class ExportViewModel(repository: BlechakteRepository, private val service: Expo
             service.restore(uri, password?.toCharArray())
         }
     }
+
+    private companion object {
+        const val KEY_BACKUP_ENCRYPTED = "export.backupEncrypted"
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExportScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, _ -> ExportViewModel(c.repository, c.exportService) }
+    val vm = appViewModel { c, h -> ExportViewModel(c.repository, c.exportService, h) }
     val data by vm.data.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val today = LocalDate.now()
 
-    var password by remember { mutableStateOf("") }
-    var passwordRepeat by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     var restoreNeedsPassword by remember { mutableStateOf(false) }
     var restorePassword by remember { mutableStateOf("") }
@@ -148,7 +187,7 @@ fun ExportScreen(onBack: () -> Unit) {
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(vm::exportCsv) }
     val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::exportReceipts) }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        uri?.let { vm.backup(it, password) }
+        if (uri != null) vm.backup(uri) else vm.backupCancelled()
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -223,24 +262,21 @@ fun ExportScreen(onBack: () -> Unit) {
                     "Mit Passwort ist die Datei verschlüsselt; ohne das Passwort lässt sie sich nicht wiederherstellen.",
             ) {
                 OutlinedTextField(
-                    value = password, onValueChange = { password = it }, label = { Text("Passwort (optional)") },
+                    value = vm.password, onValueChange = { vm.password = it }, label = { Text("Passwort (optional)") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
                 )
-                if (password.isNotEmpty()) {
+                if (vm.password.isNotEmpty()) {
                     OutlinedTextField(
-                        value = passwordRepeat, onValueChange = { passwordRepeat = it }, label = { Text("Passwort wiederholen") },
+                        value = vm.passwordRepeat, onValueChange = { vm.passwordRepeat = it }, label = { Text("Passwort wiederholen") },
                         visualTransformation = PasswordVisualTransformation(), singleLine = true,
-                        isError = passwordRepeat.isNotEmpty() && passwordRepeat != password,
+                        isError = vm.passwordRepeat.isNotEmpty() && vm.passwordRepeat != vm.password,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                val passwordOk = password.isEmpty() || password == passwordRepeat
+                val passwordOk = vm.password.isEmpty() || vm.password == vm.passwordRepeat
                 Button(
-                    onClick = {
-                        val ext = if (password.isEmpty()) "zip" else "blechakte"
-                        backupLauncher.launch("blechakte-backup-$today.$ext")
-                    },
+                    onClick = { backupLauncher.launch(vm.startBackup(today)) },
                     enabled = !vm.busy && passwordOk,
                 ) { Text("Backup speichern") }
             }

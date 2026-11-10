@@ -3,6 +3,7 @@ package de.blechakte.data.export
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.sqlite.db.SimpleSQLiteQuery
 import de.blechakte.BuildConfig
 import de.blechakte.data.BlechakteRepository
@@ -82,6 +83,12 @@ class ExportService(
                 zip.closeEntry()
             }
         }
+    }
+
+    /** Entfernt eine vom Speicherdialog angelegte, aber nicht beschriebene Datei (soweit der Anbieter das erlaubt). */
+    suspend fun discard(uri: Uri) = withContext(Dispatchers.IO) {
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+        Unit
     }
 
     suspend fun isEncryptedBackup(uri: Uri): Boolean = withContext(Dispatchers.IO) {
