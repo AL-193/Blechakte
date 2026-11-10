@@ -137,7 +137,7 @@ class ExportViewModel(
     private suspend fun loadedData(): ExportData = data.filterNotNull().first()
 
     fun exportCsv(uri: Uri) {
-        run({ "${it as Int} Einträge als CSV exportiert." }) {
+        run({ "${countLabel(it as Int, "Eintrag", "Einträge")} als CSV exportiert." }) {
             val d = loadedData()
             val entries = selected(d)
             service.writeCsv(uri, entries, vehicleInfo(d))
@@ -146,7 +146,7 @@ class ExportViewModel(
     }
 
     fun exportReceipts(uri: Uri) {
-        run({ "${it as Int} Belege als ZIP exportiert." }) {
+        run({ "${countLabel(it as Int, "Beleg", "Belege")} als ZIP exportiert." }) {
             val d = loadedData()
             service.writeReceipts(uri, selected(d), vehicleInfo(d))
         }
@@ -196,6 +196,9 @@ class ExportViewModel(
         const val KEY_BACKUP_ENCRYPTED = "export.backupEncrypted"
     }
 }
+
+/** „1 Eintrag“, „3 Einträge“. */
+fun countLabel(n: Int, singular: String, plural: String) = "$n ${if (n == 1) singular else plural}"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -269,7 +272,8 @@ fun ExportScreen(onBack: () -> Unit) {
                 }
                 val selected = vm.selected(d)
                 Text(
-                    "${selected.size} Einträge, ${selected.sumOf { it.attachmentNames.size }} Belege",
+                    "${countLabel(selected.size, "Eintrag", "Einträge")}, " +
+                        countLabel(selected.sumOf { it.attachmentNames.size }, "Beleg", "Belege"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
