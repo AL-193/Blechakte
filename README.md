@@ -2,35 +2,73 @@
 
 Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Geld oder Papier kostet: Tankungen, Werkstatt- und Teilerechnungen, Versicherung, Kfz-Steuer, Unfälle und Termine, jeweils mit Belegfoto oder PDF. Daraus berechnet die App Verbrauch, Kosten je Kilometer und Kosten je Monat.
 
-**Status:** Konzeptphase. Es gibt noch keinen App-Code; als Nächstes kommt Meilenstein M1.
+**Status:** Meilenstein 1 ist umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Belege, Statistik, Suche, CSV-/ZIP-Export und Backup. Als Nächstes folgt M2.
+
+## App ausprobieren
+
+**Ohne Android Studio:** Bei jedem Push baut GitHub Actions eine Test-App.
+1. Im Repository auf **Actions** → neuesten Lauf von **Build** öffnen.
+2. Unten unter **Artifacts** `blechakte-debug-apk` herunterladen und entpacken.
+3. `app-debug.apk` aufs Handy kopieren und installieren (Installation aus unbekannten Quellen erlauben).
+
+Die Debug-App heißt intern `de.blechakte.debug` und kann neben einer späteren Release-Version installiert sein.
+
+**Mit Android Studio:** Repository öffnen, warten bis Gradle synchronisiert hat, dann **Run**. Benötigt JDK 17 oder neuer.
+
+**Auf der Kommandozeile:**
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Die APK liegt danach unter `app/build/outputs/apk/debug/`. Der Oberflächentest `AppFlowTest` klickt sich mit Robolectric durch die App und legt Screenshots unter `app/build/screenshots/` ab.
+
+## Screenshots
+
+Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
+
+| Zeitleiste | Tankung mit Tankkarte | Statistik | Export |
+| --- | --- | --- | --- |
+| ![Zeitleiste](docs/screenshots/06_zeitleiste.png) | ![Tankung](docs/screenshots/04_tankung_tankkarte.png) | ![Statistik](docs/screenshots/07_statistik.png) | ![Export](docs/screenshots/10_export.png) |
 
 ## Kernideen
 
 - **Lokal zuerst:** Alle Daten liegen in einer SQLite-Datenbank auf dem Handy. Ein selbst gehosteter Server (Docker) kommt später als optionaler Sync-Partner dazu (M5).
-- **Belege bleiben erhalten:** Jedes Foto und jedes PDF hängt am Eintrag und ist später durchsuchbar.
-- **Excel-tauglich:** Kosten als CSV exportieren, Belege als ZIP-Archiv.
-- **Wenig tippen:** Tankstelle und Literpreis per Standort (Tankerkönig-API), Kassenzettel und Rechnungen per Texterkennung direkt auf dem Gerät (ML Kit).
+- **Belege bleiben erhalten:** Jedes Foto und jedes PDF hängt am Eintrag, ist nur in der App sichtbar und lässt sich als ZIP exportieren.
+- **Excel-tauglich:** Kosten als CSV, das deutsches Excel per Doppelklick richtig öffnet.
+- **Wenig tippen:** Gesamtbetrag aus Menge × Preis, km-Stand oder gefahrene km, Vorschläge für Werkstatt und Tankkarte. Später Tankstelle und Literpreis per Standort (Tankerkönig) und Texterkennung für Belege (ML Kit).
 
 ## Technik
 
 | Bereich | Wahl |
 | --- | --- |
 | Plattform | Android 10 (API 29) oder neuer, vorerst nur Deutschland |
-| Sprache / UI | Kotlin, Jetpack Compose, Material 3 |
-| Architektur | UI → ViewModel → Repository → Datenquellen, Hilt |
-| Lokale Daten | Room (SQLite) mit FTS-Volltextindex, Belege als Dateien im App-Speicher |
-| Hintergrundjobs | WorkManager (Erinnerungen, später Sync) |
-| Texterkennung | ML Kit Text Recognition v2 + Document Scanner, auf dem Gerät |
-| PDF | PdfBox-Android (Textebene), `PdfRenderer` + OCR (Scans) |
-| Kraftstoffpreise | Tankerkönig-API (eigener API-Key je Nutzer) |
+| Sprache / UI | Kotlin 2.2, Jetpack Compose, Material 3 (dynamische Farben ab Android 12) |
+| Build | Gradle 8.14, Android Gradle Plugin 8.13, compileSdk 36 |
+| Architektur | UI → ViewModel → Repository → Room/Dateien; Abhängigkeiten über einen schlanken `AppContainer` statt DI-Framework |
+| Lokale Daten | Room (SQLite), Belege als Dateien im App-Speicher |
+| Tests | JUnit für Fachlogik, Robolectric + Compose-Test für den Durchklick-Test |
+| Texterkennung (M3) | ML Kit Text Recognition v2 + Document Scanner, auf dem Gerät |
+| Kraftstoffpreise (M4) | Tankerkönig-API (eigener API-Key je Nutzer) |
 | Server (M5) | offen: Ktor oder FastAPI, PostgreSQL, Docker Compose |
+
+## Projektaufbau
+
+```
+app/src/main/java/de/blechakte/
+├── domain/      Fachlogik ohne Android: Statistik, Suche, CSV, Belegarchiv, Backup-Verschlüsselung
+├── data/        Room-Datenbank, Belegablage, Repository, Export/Backup
+└── ui/          Compose-Oberfläche: Fahrzeuge, Formulare, Belege, Statistik, Suche, Export
+app/src/test/    Unit-Tests der Fachlogik und Oberflächentest
+app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
+```
 
 ## Meilensteine
 
-1. **M1 – Grundgerüst und Kernfunktionen:** Fahrzeuge, Tankungen und Kosten manuell, Belege anhängen, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup.
-2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
+1. **M1 – Grundgerüst und Kernfunktionen (fertig):** Fahrzeuge, Tankungen/Ladungen und Kosten manuell, Belege, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup.
+2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle, Termine mit Benachrichtigung.
 3. **M3 – OCR:** Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen.
-4. **M4 – Komfort:** Tankstelle per Standort mit Preis, Laden für E-Autos, Widget.
+4. **M4 – Komfort:** Tankstelle per Standort mit Preis, Widget.
 5. **M5 – Server:** Docker-Compose-Server und Sync.
 
 ## Dokumentation

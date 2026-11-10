@@ -34,6 +34,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            // Optional: eigener Maven-Spiegel für Robolectric-Laufzeitdateien (z. B. in ~/.gradle/gradle.properties).
+            providers.gradleProperty("robolectricRepositoryUrl").orNull?.let {
+                test.systemProperty("robolectric.dependency.repo.url", it)
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -74,4 +84,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

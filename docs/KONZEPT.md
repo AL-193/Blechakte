@@ -25,12 +25,12 @@ Der erste nutzbare Stand (MVP) umfasst Fahrzeuge, Tankungen, Kosten mit Belegfot
 | Tankbeleg per OCR auslesen | Soll | M3 |
 | Rechnung/Police/Steuerbescheid per OCR auslesen | Soll | M3 |
 | Tankstelle per Standort + aktueller Preis | Soll | M4 |
-| Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M4 |
+| Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M1 |
 | Sync mit eigenem Server (Docker) | Kann | M5 |
 
 ## Architektur
 
-Die App folgt der üblichen Android-Schichtung (UI → ViewModel → Repository → Datenquellen) mit Hilt für die Abhängigkeiten. Alle Zugriffe laufen über die Repository-Schicht, damit später der Sync dazukommt, ohne Oberfläche oder Logik anzufassen.
+Die App folgt der üblichen Android-Schichtung (UI → ViewModel → Repository → Datenquellen) ohne DI-Framework (ein schlanker `AppContainer` reicht). Alle Zugriffe laufen über die Repository-Schicht, damit später der Sync dazukommt, ohne Oberfläche oder Logik anzufassen.
 
 ```mermaid
 flowchart TD
@@ -143,7 +143,7 @@ Tankungen mit dem Schalter „Aus Kostenrechnung ausschließen“ zählen weiter
 
 Suche und Filter:
 
-- Volltextsuche über Notizen, Anbieter, Positionen und OCR-Rohtext der Belege (Room FTS4).
+- Volltextsuche über Notizen, Anbieter, Positionen und Belegnamen; ab M3 auch über den OCR-Rohtext (dann mit FTS-Index).
 - Filter nach Fahrzeug, Zeitraum, Kategorie, Betrag von/bis, DIY/Werkstatt, Zahlart/Tankkarte, „mit Beleg“.
 - Treffer öffnen direkt den Eintrag mit Belegvorschau.
 

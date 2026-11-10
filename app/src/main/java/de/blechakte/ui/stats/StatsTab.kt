@@ -96,7 +96,11 @@ fun StatsTab(entries: List<LedgerEntry>, vehicle: VehicleEntity?) {
             )
         }
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 2,
+        ) {
             result.consumptionPer100Km.forEach { (unit, value) ->
                 Kpi("Verbrauch", "${Formats.decimal(value, 1)} ${unit.consumptionLabel}")
             }
@@ -127,8 +131,8 @@ fun StatsTab(entries: List<LedgerEntry>, vehicle: VehicleEntity?) {
 }
 
 @Composable
-private fun Kpi(label: String, value: String, detail: String? = null) {
-    Card(Modifier.width(160.dp)) {
+private fun androidx.compose.foundation.layout.FlowRowScope.Kpi(label: String, value: String, detail: String? = null) {
+    Card(Modifier.weight(1f)) {
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleMedium)

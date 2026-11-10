@@ -4,6 +4,14 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-10 | Kein DI-Framework (Hilt), sondern ein `AppContainer` | Wenige Abhängigkeiten, kein zusätzlicher Annotation-Prozessor, schnellerer Build. Lässt sich später nachrüsten. |
+| 2026-11-10 | Suche in M1 ohne FTS-Index | Bei privaten Datenmengen (einige tausend Einträge) reicht die Suche über die geladene Liste. Ein FTS-Index lohnt sich mit dem OCR-Text der Belege in M3. |
+| 2026-11-10 | Laden in kWh schon in M1 | Plug-in- und E-Fahrzeuge brauchen es für einen korrekten Verbrauch; Verbrauch je Einheit (l, kWh) getrennt. |
+| 2026-11-10 | Geld als Cent, Preise je Einheit als Tausendstel Euro (ganze Zahlen) | Keine Rundungsfehler in Summen; 1,789 €/l bleibt exakt. |
+| 2026-11-10 | Backup-Verschlüsselung blockweise (AES-256-GCM, 1 MiB, PBKDF2) | Große Backups mit vielen Fotos passen nicht in den Speicher; jeder Block ist einzeln geprüft, abgeschnittene Dateien fallen auf. |
+| 2026-11-10 | Texte vorerst direkt auf Deutsch im Code | Nur Deutschland als Zielmarkt; bei einer Übersetzung werden sie in `strings.xml` verschoben. |
+| 2026-11-10 | Paketname `de.blechakte` | Platzhalter; vor einer Play-Store-Veröffentlichung auf eine eigene Domain umstellen. |
+| 2026-11-10 | Android Gradle Plugin 8.13 statt 9.x | Bewährte Kombination mit Kotlin 2.2 und KSP; das Upgrade auf AGP 9 ist ein eigener Schritt. |
 | 2026-11-10 | CSV-Export der Kosten und Tankungen schon in M1 | Auswertungen in Excel sollen von Anfang an möglich sein. Format für deutsches Excel: Semikolon, Dezimalkomma, TT.MM.JJJJ, UTF-8 mit BOM. |
 | 2026-11-10 | Belege nur in der App sichtbar, Export als ZIP | Keine Belege in Galerie oder Dateimanager; ZIP enthält Ordner je Fahrzeug/Jahr und eine `index.csv` zur Zuordnung. |
 | 2026-11-10 | Keine App-Sperre | Schutz übernimmt die Bildschirmsperre des Handys; spart Komplexität. |
