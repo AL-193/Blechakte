@@ -1,0 +1,187 @@
+package de.blechakte.ui.attachments
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
+import coil3.compose.AsyncImage
+import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.db.AttachmentEntity
+import de.blechakte.ui.AttachmentRoute
+import de.blechakte.ui.common.appViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class AttachmentViewModel(private val repository: BlechakteRepository, handle: SavedStateHandle) : ViewModel() {
+    var attachment by mutableStateOf<AttachmentEntity?>(null)
+        private set
+    var file by mutableStateOf<File?>(null)
+        private set
+
+    init {
+        viewModelScope.launch {
+            repository.attachment(handle.toRoute<AttachmentRoute>().attachmentId)?.let {
+                attachment = it
+                file = repository.fileOf(it)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AttachmentViewerScreen(onBack: () -> Unit) {
+    val vm = appViewModel { c, h -> AttachmentViewModel(c.repository, h) }
+    val attachment = vm.attachment
+    val file = vm.file
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(attachment?.displayName.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when {
+                attachment == null || file == null -> Unit
+                !file.exists() -> Text("Die Datei des Belegs fehlt.", Modifier.padding(16.dp))
+                attachment.mimeType == "application/pdf" -> PdfView(file)
+                else -> ZoomableImage(file, attachment.displayName)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ZoomableImage(file: File, description: String) {
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    val state = rememberTransformableState { zoom, pan, _ ->
+        scale = (scale * zoom).coerceIn(1f, 6f)
+        offsetX = if (scale == 1f) 0f else offsetX + pan.x
+        offsetY = if (scale == 1f) 0f else offsetY + pan.y
+    }
+    AsyncImage(
+        model = file,
+        contentDescription = description,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxSize()
+            .transformable(state)
+            .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
+    )
+}
+
+/** Zeigt ein PDF Seite für Seite. PdfRenderer ist nicht threadsicher, daher der Mutex. */
+@Composable
+private fun PdfView(file: File) {
+    val holder = remember(file) { PdfHolder(file) }
+    DisposableEffect(holder) { onDispose { holder.close() } }
+    val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+
+    if (holder.error != null) {
+        Text("PDF kann nicht angezeigt werden: ${holder.error}", Modifier.padding(16.dp))
+        return
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+        items(holder.pageCount) { index ->
+            val page by produceState<Bitmap?>(null, holder, index) { value = holder.render(index, widthPx) }
+            val bitmap = page
+            if (bitmap == null) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f / 1.414f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Image(
+                    bitmap.asImageBitmap(),
+                    contentDescription = "Seite ${index + 1}",
+                    modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
+                )
+            }
+        }
+    }
+}
+
+private class PdfHolder(file: File) {
+    private val mutex = Mutex()
+    private var descriptor: ParcelFileDescriptor? = null
+    private var renderer: PdfRenderer? = null
+    var error: String? = null
+        private set
+    val pageCount: Int
+
+    init {
+        pageCount = try {
+            descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            renderer = PdfRenderer(descriptor!!)
+            renderer!!.pageCount
+        } catch (e: Exception) {
+            error = e.message ?: e.javaClass.simpleName
+            0
+        }
+    }
+
+    suspend fun render(index: Int, widthPx: Int): Bitmap? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val r = renderer ?: return@withLock null
+            r.openPage(index).use { page ->
+                val height = (widthPx.toFloat() * page.height / page.width).toInt()
+                Bitmap.createBitmap(widthPx, height, Bitmap.Config.ARGB_8888).also { bmp ->
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                }
+            }
+        }
+    }
+
+    fun close() {
+        runCatching { renderer?.close() }
+        runCatching { descriptor?.close() }
+        renderer = null
+    }
+}
