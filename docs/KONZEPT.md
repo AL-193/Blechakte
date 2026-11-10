@@ -1,0 +1,199 @@
+# Blechakte – Konzept
+
+Stand: 2026-11-10
+
+Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
+
+## Umfang
+
+Der erste nutzbare Stand (MVP) umfasst Fahrzeuge, Tankungen, Kosten mit Belegfoto und die Grundauswertung. OCR, Standortpreise und Server folgen in eigenen Meilensteinen. Die App ist vorerst nur für Deutschland ausgelegt (Euro, deutsche Zahlen- und Datumsformate, Tankerkönig als Preisquelle); das Datenmodell schließt andere Länder später nicht aus.
+
+| Feature | Priorität | Meilenstein |
+| --- | --- | --- |
+| Mehrere Fahrzeuge (Kennzeichen, FIN, Baujahr, Erstzulassung, Kraftstoff, Spitzname) | Muss | M1 |
+| Tankung manuell erfassen (Liter, Preis/l, Gesamt, km-Stand oder Strecke, Tankkarte, aus Kosten ausschließen) | Muss | M1 |
+| Kosten erfassen (Service, Teile, Dienstleistung, DIY/Werkstatt) | Muss | M1 |
+| Beleg als Foto oder PDF an jeden Eintrag hängen (nur in der App sichtbar) | Muss | M1 |
+| Auswertung: €/km, l/100 km, €/100 km Sprit, Kosten je Monat | Muss | M1 |
+| Suche und Filter über alle Einträge | Muss | M1 |
+| CSV-Export aller Kosten und Tankungen (Excel-tauglich) | Muss | M1 |
+| Belege als ZIP-Archiv exportieren | Muss | M1 |
+| Backup und Wiederherstellung als Datei (Datenbank + Belege) | Muss | M1 |
+| Versicherung und Kfz-Steuer erfassen | Muss | M2 |
+| Unfälle mit Fotos, Gutachten, Rechnungen | Muss | M2 |
+| Termine und Erinnerungen (HU, Service, Reifenwechsel, Versicherungsablauf) | Soll | M2 |
+| Tankbeleg per OCR auslesen | Soll | M3 |
+| Rechnung/Police/Steuerbescheid per OCR auslesen | Soll | M3 |
+| Tankstelle per Standort + aktueller Preis | Soll | M4 |
+| Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M4 |
+| Sync mit eigenem Server (Docker) | Kann | M5 |
+
+## Architektur
+
+Die App folgt der üblichen Android-Schichtung (UI → ViewModel → Repository → Datenquellen) mit Hilt für die Abhängigkeiten. Alle Zugriffe laufen über die Repository-Schicht, damit später der Sync dazukommt, ohne Oberfläche oder Logik anzufassen.
+
+```mermaid
+flowchart TD
+    UI["Oberfläche (Jetpack Compose)<br/>Fahrzeuge · Zeitleiste · Tanken · Kosten ·<br/>Versicherung/Steuer/Unfall · Statistik · Suche"]
+    VM["ViewModels und Use Cases<br/>Verbrauch, €/km, Monatskosten · Beleg-Parser ·<br/>Tankstelle wählen · Erinnerungen planen"]
+    SVC["Geräte- und Webdienste<br/>ML Kit OCR (auf dem Gerät) · Standort ·<br/>Tankerkönig-API (Preise)"]
+    REPO["Repository-Schicht<br/>eine Schnittstelle, lokal wie mit Sync"]
+    DB[("Room / SQLite<br/>alle Einträge + Volltextindex")]
+    FILES["Belegspeicher<br/>Fotos und PDFs im App-Speicher"]
+    SYNC["Sync-Worker<br/>Warteschlange der Änderungen (M5)"]
+    SRV["Eigener Server (M5)<br/>Docker: REST-API, PostgreSQL, Beleg-Volume"]
+
+    UI --> VM
+    VM --> SVC
+    VM --> REPO
+    REPO --> DB
+    REPO --> FILES
+    REPO --> SYNC
+    SYNC -.-> SRV
+```
+
+Gestrichelt = kommt erst mit M5. OCR läuft vollständig auf dem Gerät; ins Netz gehen nur die Tankerkönig-Abfrage und später der Sync.
+
+## Datenmodell
+
+Jeder Eintrag gehört zu genau einem Fahrzeug und kann beliebig viele Belege tragen. Alle Tabellen bekommen eine UUID als Schlüssel sowie `createdAt`, `updatedAt` und `deletedAt` (weiches Löschen), damit der spätere Server-Sync ohne Umbau möglich ist.
+
+| Tabelle | Wichtige Felder |
+| --- | --- |
+| Vehicle | Spitzname, Kennzeichen, FIN, Hersteller, Modell, Baujahr, Erstzulassung, Kraftstoff (Benzin, Diesel, Strom, Plug-in-Hybrid, Hybrid), Tankvolumen l, Akku kWh, km-Stand bei Kauf, Kaufdatum, Kaufpreis €, Foto |
+| FuelEntry | Datum/Uhrzeit, km-Stand, Strecke km, Kraftstoffart, Menge (l oder kWh), Preis je Einheit €, Gesamt €, voll getankt ja/nein, Tankstelle (Name, Adresse, Koordinaten, Tankerkönig-ID), Zahlart (Bar, EC, Kreditkarte, Tankkarte), Tankkarte (z. B. UTA, DKV), aus Kostenrechnung ausschließen ja/nein, Notiz |
+| CostEntry | Datum, km-Stand, Kategorie (Service, Reparatur, Teile, Reifen, Pflege, Parken, Maut, Zubehör, Sonstiges), Anbieter/Werkstatt, Ausführung (DIY oder Werkstatt), Gesamt €, MwSt., Notiz |
+| CostLineItem | Artikel/Leistung, Teilenummer, Menge, Einzelpreis €, Summe € |
+| Insurance | Versicherer, Vertragsnummer, Deckung (Haftpflicht, Teilkasko, Vollkasko), SF-Klasse Haftpflicht, SF-Klasse Vollkasko, Selbstbeteiligung €, Zeitraum von/bis, Zahlweise, Betrag € |
+| VehicleTax | Bescheid-Datum, Zeitraum von/bis, Jahresbetrag €, Kassenzeichen, Notiz |
+| Accident | Datum, Ort, Beschreibung, Schuld (eigene, fremde, geteilt), Gegner, Polizei-Aktenzeichen, Schadensnummer, Schadenshöhe €, erstattet €, Status |
+| Reminder | Typ (HU/AU, Service, Reifen, Versicherung, Steuer, frei), fällig am, fällig bei km, wiederkehrend, erledigt |
+| Attachment | Eintragstyp + Eintrags-ID, Dateityp (JPEG, PDF), Dateipfad, Größe, SHA-256, OCR-Rohtext |
+
+Kosten, Versicherung, Steuer und Unfallkosten fließen über eine gemeinsame Sicht (`LedgerView`) in die Auswertung. So bleiben die Tabellen fachlich getrennt, die Statistik rechnet aber auf einer Liste.
+
+## Tanken per Standort
+
+Beim Öffnen von „Neue Tankung“ ermittelt die App die nächste Tankstelle und trägt den aktuellen Preis für den Kraftstoff des Fahrzeugs ein. Offen bleiben nur Liter und km-Stand; Gesamtbetrag und Strecke rechnet die App.
+
+1. Standort einmalig abfragen (Fused Location Provider, Genauigkeit „balanced“, Berechtigung nur während der Nutzung).
+2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`).
+3. Liegt genau eine Tankstelle unter 150 m, wird sie vorausgewählt; sonst zeigt die App eine kurze Auswahlliste nach Entfernung.
+4. Preisfeld je Kraftstoff: Diesel → `diesel`, Benzin → `e5` oder `e10` (pro Fahrzeug einstellbar). Der Abrufzeitpunkt wird mitgespeichert, der Preis bleibt editierbar.
+5. Nutzer gibt Liter und km-Stand ein. Gesamt = Liter × Preis/l, Strecke = km-Stand − letzter km-Stand.
+
+**Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, erscheint der Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Die App merkt sich je Tankkarte die letzte Einstellung und schlägt sie bei der nächsten Tankung mit derselben Karte vor.
+
+Rahmenbedingungen der Tankerkönig-API (aus Erfahrung, vor Umsetzung auf der Projektseite prüfen):
+
+- Kostenloser API-Key nach Registrierung; jeder Nutzer trägt seinen eigenen Key in den Einstellungen ein, damit die App keinen gemeinsamen Key verteilt.
+- Daten stammen von der Markttransparenzstelle für Kraftstoffe (MTS-K) und stehen unter CC BY 4.0. Die App zeigt deshalb „Preise: Tankerkönig / MTS-K“ an.
+- Abfragen nur bei Bedarf, nicht im Hintergrund pollen; Ergebnisse 5 Minuten zwischenspeichern.
+- Nur Deutschland. Im Ausland oder ohne Key/Netz fällt die App auf manuelle Eingabe zurück.
+
+Für Strom und Plug-in-Hybride gibt es keine vergleichbare freie Preisquelle. Dort werden Ladeort und €/kWh pro Ladepunkt gemerkt und beim nächsten Laden am gleichen Ort vorgeschlagen.
+
+## Belege und OCR
+
+Alle Belege werden komplett auf dem Gerät ausgewertet: Texterkennung mit ML Kit Text Recognition (on-device, lateinische Schrift inkl. Umlaute), danach erkennt eigener Kotlin-Code die Felder. Die App zeigt die erkannten Werte vorausgefüllt an; der Nutzer bestätigt oder korrigiert sie. Original-Bild bzw. PDF und OCR-Rohtext bleiben am Eintrag gespeichert und sind durchsuchbar.
+
+Ablauf:
+
+1. Aufnahme über den ML Kit Document Scanner (Kantenerkennung, Zuschnitt, Kontrast) oder Import eines Bilds/PDFs über den System-Dateiauswahldialog.
+2. PDF mit Textebene: Text direkt auslesen (PdfBox-Android). PDF ohne Textebene: Seiten mit `PdfRenderer` als Bild rendern und per OCR lesen.
+3. Erkannte Textzeilen mit Position an einen Parser je Belegart geben.
+4. Parser liefert Felder mit Konfidenz; unsichere Felder werden im Formular markiert.
+
+| Belegart | Ausgelesene Felder | Erkennung |
+| --- | --- | --- |
+| Tankbeleg | Tankstelle/Marke, Adresse, Datum, Kraftstoff, Liter, Preis/l, Gesamt, Zahlart, Tankkarte (UTA, DKV, Shell Card, Aral Card …) | Schlüsselwörter („Diesel“, „Super E10“, „Liter“, „EUR/l“, „Summe“), Zahlenmuster, Plausibilitätsprüfung Liter × Preis/l ≈ Gesamt |
+| Werkstatt-/Teilerechnung | Anbieter, Rechnungsnr., Datum, Positionen (Artikel, Menge, Einzelpreis, Summe), Netto, MwSt., Brutto | Tabellenzeilen anhand der Spaltenposition, Summenprüfung der Positionen gegen Brutto |
+| Versicherungspolice/-rechnung | Versicherer, Vertragsnr., Haftpflicht/Teilkasko/Vollkasko, SF-Klassen, Selbstbeteiligung, Zeitraum, Betrag | Liste bekannter Versicherer, Muster „SF \d+“, Datumsbereiche |
+| Kfz-Steuerbescheid | Zeitraum, Jahresbetrag, Kassenzeichen, Kennzeichen | Muster des Hauptzollamts-Bescheids, Kennzeichen-Regex |
+
+DIY oder Werkstatt wird nicht geraten: Ist der Aussteller eine Werkstatt, schlägt die App „Werkstatt“ vor, bei Teilehändlern „DIY“; der Nutzer kann umschalten.
+
+Grenze: Belege sehen je Kette unterschiedlich aus. Der Parser wird deshalb regelbasiert und erweiterbar gebaut, mit einer Sammlung anonymisierter Testbelege als Prüfgrundlage. Eine lokale KI-Auswertung (on-device LLM) wäre eine spätere Option, ist aber nicht nötig für den Start.
+
+## Kosten, Versicherung, Steuer, Unfälle
+
+Jeder dieser Einträge hat ein eigenes Formular, eine Belegleiste (Fotos, PDFs) und erscheint in der gemeinsamen Zeitleiste des Fahrzeugs.
+
+- **Kosten:** Kopf (Datum, km-Stand, Kategorie, Anbieter, DIY/Werkstatt, Gesamt) plus optionale Positionsliste. Positionen aus der OCR werden übernommen und lassen sich einzeln bearbeiten. Weicht die Summe der Positionen vom Gesamtbetrag ab, zeigt die App einen Hinweis.
+- **Versicherung:** ein Vertrag pro Zeitraum. Der Jahresbetrag wird für die Monatsauswertung gleichmäßig auf die Monate des Zeitraums verteilt. Das Ablaufdatum erzeugt automatisch eine Erinnerung (Standard: 6 Wochen vorher, wegen Kündigungsfrist 30.11.).
+- **Kfz-Steuer:** Jahresbetrag und Zeitraum, ebenfalls monatlich verteilt.
+- **Unfall:** eigener Vorgang mit Hergang, Beteiligten, Aktenzeichen und Status (offen, in Regulierung, abgeschlossen). Darunter hängen Fotos vom Schaden, Gutachten, Schriftverkehr und die Reparaturrechnungen. Reparaturkosten werden als Kosten mit Verweis auf den Unfall geführt; Erstattungen der Versicherung als Gutschrift, damit die Auswertung den Eigenanteil zeigt.
+- **Termine:** HU/AU, Service nach Datum oder km, Reifenwechsel, Versicherung, Steuer. Benachrichtigung über WorkManager, auch ohne geöffnete App.
+
+## Auswertungen, Suche und Filter
+
+Die Statistik zeigt pro Fahrzeug (oder alle Fahrzeuge zusammen) fünf Kennzahlen und einen Monatsverlauf. Zeitraum und Kostenarten sind frei filterbar, z. B. „nur Sprit“ oder „Sprit + Wartung“.
+
+| Kennzahl | Berechnung |
+| --- | --- |
+| Verbrauch l/100 km (bzw. kWh/100 km) | Summe der Menge zwischen zwei Volltankungen ÷ gefahrene km dazwischen × 100 |
+| Spritkosten €/100 km | Summe Tankkosten ÷ gefahrene km × 100 |
+| Gesamtkosten €/km | alle Kosten im Zeitraum (inkl. anteiliger Versicherung/Steuer) ÷ gefahrene km |
+| Kosten je Monat | Summe je Kalendermonat, als gestapelte Balken nach Kostenart |
+| Teuerster Monat | Monat mit der höchsten Summe unter dem aktiven Filter |
+
+Teiltankungen gehen in die Kosten ein, zählen beim Verbrauch aber erst mit der nächsten Volltankung. Fehlt eine Tankung (Lücke im km-Stand), wird das Intervall aus dem Verbrauch ausgeschlossen und markiert. Optional lässt sich der Wertverlust (Kaufpreis − geschätzter Restwert) in €/km einrechnen.
+
+Tankungen mit dem Schalter „Aus Kostenrechnung ausschließen“ zählen weiter für Verbrauch und km-Stand, aber nicht für €/km, €/100 km und Monatskosten. Ein Filter „ausgeschlossene Tankkarten-Kosten einbeziehen“ zeigt bei Bedarf die vollen Kosten des Fahrzeugs.
+
+Suche und Filter:
+
+- Volltextsuche über Notizen, Anbieter, Positionen und OCR-Rohtext der Belege (Room FTS4).
+- Filter nach Fahrzeug, Zeitraum, Kategorie, Betrag von/bis, DIY/Werkstatt, Zahlart/Tankkarte, „mit Beleg“.
+- Treffer öffnen direkt den Eintrag mit Belegvorschau.
+
+## Speicherung: lokal oder eigener Server
+
+Die lokale Datenbank ist immer die Arbeitskopie; der Server ist ein optionaler Sync-Partner. So funktioniert die App offline genauso wie mit Server, und der Wechsel zwischen beiden Modi braucht keinen Datenumzug.
+
+- **Lokal (Standard):** Room/SQLite für Daten, Belege als Dateien im app-eigenen Speicher, nur in der App sichtbar (nicht in Galerie oder Dateimanager). Backup als verschlüsselte ZIP-Datei (Datenbank + Belege) über den Speicherzugriffsdialog, z. B. auf USB, Nextcloud-Ordner oder SD-Karte.
+- **Server (später, M5):** Docker-Compose mit REST-API und PostgreSQL, Belege in einem Volume. Anmeldung per Server-URL + Token. Die App schreibt jede Änderung zusätzlich in eine lokale Ausgangs-Warteschlange; ein WorkManager-Job schickt sie bei Netz an den Server und holt Änderungen seit dem letzten Stand (`updatedAt > lastSync`).
+- **Konflikte:** je Datensatz gewinnt die jüngste Änderung (`updatedAt`); Löschungen werden als `deletedAt` übertragen, damit sie nicht wieder auftauchen. Belege sind unveränderlich und werden per SHA-256 nur einmal hochgeladen.
+- **Vorbereitung schon in M1:** UUID-Schlüssel, Zeitstempel, weiches Löschen und eine Repository-Schicht, hinter der später der Sync hängt. Das ist der einzige Server-Aufwand vor M5.
+
+Weil der Server später kommt, ist seine Technik (Ktor oder FastAPI) noch offen; die REST-Schnittstelle wird vorher als OpenAPI-Datei festgelegt.
+
+## Export
+
+Kosten lassen sich als CSV für Excel exportieren, Belege als ZIP-Archiv. Beide Exporte übernehmen den aktiven Filter (Fahrzeug, Zeitraum, Kategorie) und werden über den System-Speicherdialog abgelegt, ohne Speicherberechtigung.
+
+- **CSV für Excel:** Semikolon als Trenner, Dezimalkomma, Datum als TT.MM.JJJJ, UTF-8 mit BOM, damit deutsches Excel Umlaute und Beträge per Doppelklick richtig öffnet. Eine Zeile je Eintrag mit Datum, Fahrzeug, Kennzeichen, Art (Tankung, Kosten, Versicherung, Steuer, Unfall), Kategorie, Anbieter/Tankstelle, km-Stand, Menge, Einheit, Preis je Einheit, Betrag €, Zahlart, Tankkarte, ausgeschlossen ja/nein, DIY/Werkstatt, Notiz, Beleg-Dateinamen. Rechnungspositionen kommen optional in eine zweite Datei.
+- **Belege als ZIP:** Ordner je Fahrzeug und Jahr, sprechende Dateinamen (z. B. `2026-11-10_Tankung_Aral_64,50EUR.jpg`) und dieselbe CSV als `index.csv`, damit jeder Beleg seinem Eintrag zugeordnet werden kann.
+- **Backup:** getrennt davon die vollständige Sicherung (Datenbank + Belege), die nur Blechakte selbst wieder einlesen kann.
+
+## Meilensteine
+
+Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt werden kann.
+
+1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung.
+2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
+3. **M3 – OCR:** Document Scanner, PDF-Text, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid; Testsammlung von Belegen.
+4. **M4 – Komfort:** Tankstelle per Standort mit Tankerkönig-Preis, Laden für E-Autos, Widget „Schnell tanken“.
+5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token.
+
+## Entscheidungen
+
+Alle offenen Fragen sind geklärt; Details und Begründungen in [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
+
+| Frage | Entscheidung |
+| --- | --- |
+| Code-Ablage | Privates Repository AL-193/Blechakte |
+| Mindest-Android-Version | Android 10 (API 29): nur noch Scoped Storage, Exporte ohne Speicherberechtigung, TLS 1.3 als Standard, weniger Sonderfälle im Code |
+| Länder | Vorerst nur Deutschland (Euro, deutsche Formate); Erweiterung später nicht ausgeschlossen |
+| Tankkarte | Schalter „Aus Kostenrechnung ausschließen“ je Tankung, Vorschlag je Karte gemerkt |
+| App-Sperre | Keine; Schutz über die Bildschirmsperre des Handys |
+| Belege | Nur in der App sichtbar, Export als ZIP-Archiv |
+| CSV-Export | Kosten und Tankungen als Excel-taugliche CSV, schon in M1 |
+
+## Quellen
+
+Die API-Angaben zu Tankerkönig und ML Kit stammen aus Vorwissen, da die Webseiten bei der Erstellung nicht erreichbar waren; vor der Umsetzung auf den Projektseiten prüfen:
+
+- [Tankerkönig API](https://creativecommons.tankerkoenig.de/)
+- [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2)
+- [ML Kit Document Scanner](https://developers.google.com/ml-kit/vision/doc-scanner)
