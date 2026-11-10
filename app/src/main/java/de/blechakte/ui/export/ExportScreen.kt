@@ -59,6 +59,8 @@ import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -75,8 +77,22 @@ class ExportViewModel(
         ExportData(v, l.filter { it.vehicleId in live })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    var vehicleId by mutableStateOf<String?>(null)
-    var period by mutableStateOf(Period.ALL)
+    // Filter im SavedStateHandle: Kommt das Ergebnis des Speicherdialogs erst nach einem Neustart
+    // des App-Prozesses an, wird mit demselben Filter exportiert, den der Nutzer gewählt hatte.
+    var vehicleId by mutableStateOf(handle.get<String>(KEY_VEHICLE))
+        private set
+    var period by mutableStateOf(handle.get<String>(KEY_PERIOD)?.let { n -> Period.entries.find { it.name == n } } ?: Period.ALL)
+        private set
+
+    fun selectVehicle(id: String?) {
+        vehicleId = id
+        handle[KEY_VEHICLE] = id
+    }
+
+    fun selectPeriod(p: Period) {
+        period = p
+        handle[KEY_PERIOD] = p.name
+    }
 
     // Passwörter bewusst nur im ViewModel, nicht im gespeicherten Zustand (der landet im Klartext im Bundle).
     var password by mutableStateOf("")
@@ -116,15 +132,24 @@ class ExportViewModel(
         }
     }
 
+    // Direkt nach einem Neustart des Prozesses ist data noch null; deshalb auf die Daten warten,
+    // statt still abzubrechen und eine leere Datei zu hinterlassen.
+    private suspend fun loadedData(): ExportData = data.filterNotNull().first()
+
     fun exportCsv(uri: Uri) {
-        val d = data.value ?: return
-        val entries = selected(d)
-        run({ "${entries.size} Einträge als CSV exportiert." }) { service.writeCsv(uri, entries, vehicleInfo(d)) }
+        run({ "${it as Int} Einträge als CSV exportiert." }) {
+            val d = loadedData()
+            val entries = selected(d)
+            service.writeCsv(uri, entries, vehicleInfo(d))
+            entries.size
+        }
     }
 
     fun exportReceipts(uri: Uri) {
-        val d = data.value ?: return
-        run({ "${it as Int} Belege als ZIP exportiert." }) { service.writeReceipts(uri, selected(d), vehicleInfo(d)) }
+        run({ "${it as Int} Belege als ZIP exportiert." }) {
+            val d = loadedData()
+            service.writeReceipts(uri, selected(d), vehicleInfo(d))
+        }
     }
 
     /** Merkt den Auftrag vor dem Speicherdialog vor und liefert den vorgeschlagenen Dateinamen. */
@@ -166,6 +191,8 @@ class ExportViewModel(
     }
 
     private companion object {
+        const val KEY_VEHICLE = "export.vehicleId"
+        const val KEY_PERIOD = "export.period"
         const val KEY_BACKUP_ENCRYPTED = "export.backupEncrypted"
     }
 }
@@ -231,14 +258,14 @@ fun ExportScreen(onBack: () -> Unit) {
             Section("Kosten und Belege exportieren", "Gilt für CSV und ZIP. Das Backup enthält immer alles.") {
                 if (d.vehicles.size > 1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = vm.vehicleId == null, onClick = { vm.vehicleId = null }, label = { Text("Alle Fahrzeuge") })
+                        FilterChip(selected = vm.vehicleId == null, onClick = { vm.selectVehicle(null) }, label = { Text("Alle Fahrzeuge") })
                         d.vehicles.forEach { v ->
-                            FilterChip(selected = vm.vehicleId == v.id, onClick = { vm.vehicleId = v.id }, label = { Text(v.nickname) })
+                            FilterChip(selected = vm.vehicleId == v.id, onClick = { vm.selectVehicle(v.id) }, label = { Text(v.nickname) })
                         }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Period.entries.forEach { p -> FilterChip(selected = vm.period == p, onClick = { vm.period = p }, label = { Text(p.label) }) }
+                    Period.entries.forEach { p -> FilterChip(selected = vm.period == p, onClick = { vm.selectPeriod(p) }, label = { Text(p.label) }) }
                 }
                 val selected = vm.selected(d)
                 Text(
