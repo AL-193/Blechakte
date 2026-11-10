@@ -158,6 +158,15 @@ Die lokale Datenbank ist immer die Arbeitskopie; der Server ist ein optionaler S
 
 Weil der Server später kommt, ist seine Technik (Ktor oder FastAPI) noch offen; die REST-Schnittstelle wird vorher als OpenAPI-Datei festgelegt.
 
+**Umstieg von lokal auf Server:** Ein Backup aus der App lässt sich auf dem Server (Docker) importieren, ohne dass Daten verloren gehen oder doppelt angelegt werden. Damit das in M5 sicher klappt, gilt schon ab jetzt:
+
+- Das Backup-Format ist eine feste, versionierte Schnittstelle, beschrieben in [BACKUP-FORMAT.md](BACKUP-FORMAT.md): `manifest.json` mit Format- und Datenbankversion, die SQLite-Datenbank und die Belegdateien, optional verschlüsselt.
+- Der Server liest die SQLite-Datenbank aus dem Backup und übernimmt UUIDs, Zeitstempel und Löschmarken unverändert nach PostgreSQL. So erkennt der spätere Sync die Datensätze wieder.
+- Belege werden über ihre SHA-256-Prüfsumme erkannt; schon vorhandene Dateien werden nicht erneut gespeichert.
+- Import über die Weboberfläche oder per Befehl im Container, bei verschlüsselten Backups mit Passwort.
+- Der Server liest jede Backup- und Datenbankversion bis zu seiner eigenen. Ein automatischer Test importiert Beispiel-Backups jeder Version.
+- Alternativ lädt die App beim ersten Sync alles selbst hoch. Der Import ist für den Fall gedacht, dass nur noch die Backup-Datei da ist oder das Handy gewechselt wurde.
+
 ## Export
 
 Kosten lassen sich als CSV für Excel exportieren, Belege als ZIP-Archiv. Beide Exporte übernehmen den aktiven Filter (Fahrzeug, Zeitraum, Kategorie) und werden über den System-Speicherdialog abgelegt, ohne Speicherberechtigung.
@@ -174,7 +183,7 @@ Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt wer
 2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
 3. **M3 – OCR:** Document Scanner, PDF-Text, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid; Testsammlung von Belegen.
 4. **M4 – Komfort:** Tankstelle per Standort mit Tankerkönig-Preis, Laden für E-Autos, Widget „Schnell tanken“.
-5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token.
+5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 
 ## Entscheidungen
 

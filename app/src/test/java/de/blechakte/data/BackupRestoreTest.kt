@@ -94,5 +94,14 @@ class BackupRestoreTest {
         assertTrue(names.contains("manifest.json"))
         assertTrue(names.contains("database/blechakte.db"))
         assertEquals(1, names.count { it.startsWith("attachments/") })
+
+        // Das Manifest ist Teil der Schnittstelle zum Server-Import (docs/BACKUP-FORMAT.md).
+        val manifest = java.util.zip.ZipFile(backup).use { zip ->
+            zip.getInputStream(zip.getEntry("manifest.json")).readBytes().decodeToString()
+        }
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(manifest) as kotlinx.serialization.json.JsonObject
+        assertEquals(setOf("format", "databaseVersion", "createdAt", "appVersion"), json.keys)
+        assertEquals("1", json.getValue("format").toString())
+        assertEquals("1", json.getValue("databaseVersion").toString())
     }
 }

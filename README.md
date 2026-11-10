@@ -69,9 +69,10 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle, Termine mit Benachrichtigung.
 3. **M3 – OCR:** Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen.
 4. **M4 – Komfort:** Tankstelle per Standort mit Preis, Widget.
-5. **M5 – Server:** Docker-Compose-Server und Sync.
+5. **M5 – Server:** Docker-Compose-Server, Sync und Import von App-Backups.
 
 ## Dokumentation
 
 - [Konzept](docs/KONZEPT.md): Umfang, Architektur, Datenmodell, Funktionen im Detail
 - [Entscheidungen](docs/ENTSCHEIDUNGEN.md): was festgelegt ist und warum
+- [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import
