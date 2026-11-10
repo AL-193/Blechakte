@@ -1,9 +1,293 @@
 package de.blechakte.ui.export
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.db.VehicleEntity
+import de.blechakte.data.export.ExportService
+import de.blechakte.domain.BackupCrypto
+import de.blechakte.domain.CsvExport
+import de.blechakte.domain.LedgerEntry
+import de.blechakte.ui.common.Period
+import de.blechakte.ui.common.appViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
+data class ExportData(val vehicles: List<VehicleEntity>, val ledger: List<LedgerEntry>)
+
+class ExportViewModel(repository: BlechakteRepository, private val service: ExportService) : ViewModel() {
+    val data: StateFlow<ExportData?> = combine(repository.vehicles(), repository.ledger) { v, l ->
+        val live = v.map { it.id }.toSet()
+        ExportData(v, l.filter { it.vehicleId in live })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    var vehicleId by mutableStateOf<String?>(null)
+    var period by mutableStateOf(Period.ALL)
+    var busy by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
+    /** Nach erfolgreicher Wiederherstellung muss die App neu starten. */
+    var restartRequired by mutableStateOf(false)
+        private set
+
+    fun selected(d: ExportData): List<LedgerEntry> {
+        val (from, to) = period.range()
+        return d.ledger.filter { e ->
+            (vehicleId == null || e.vehicleId == vehicleId) &&
+                (from == null || !e.date.isBefore(from)) && (to == null || !e.date.isAfter(to))
+        }
+    }
+
+    private fun vehicleInfo(d: ExportData) = d.vehicles.associate { it.id to CsvExport.VehicleInfo(it.nickname, it.licensePlate) }
+
+    private fun run(success: (Any?) -> String, block: suspend () -> Any?) {
+        viewModelScope.launch {
+            busy = true
+            message = try {
+                success(block())
+            } catch (e: BackupCrypto.WrongPasswordException) {
+                "Falsches Passwort oder beschädigte Datei."
+            } catch (e: Exception) {
+                "Fehler: ${e.message ?: e.javaClass.simpleName}"
+            }
+            busy = false
+        }
+    }
+
+    fun exportCsv(uri: Uri) {
+        val d = data.value ?: return
+        val entries = selected(d)
+        run({ "${entries.size} Einträge als CSV exportiert." }) { service.writeCsv(uri, entries, vehicleInfo(d)) }
+    }
+
+    fun exportReceipts(uri: Uri) {
+        val d = data.value ?: return
+        run({ "${it as Int} Belege als ZIP exportiert." }) { service.writeReceipts(uri, selected(d), vehicleInfo(d)) }
+    }
+
+    fun backup(uri: Uri, password: String) {
+        run({ if (password.isEmpty()) "Backup erstellt." else "Verschlüsseltes Backup erstellt." }) {
+            service.writeBackup(uri, password.takeIf { it.isNotEmpty() }?.toCharArray())
+        }
+    }
+
+    suspend fun isEncrypted(uri: Uri): Boolean = runCatching { service.isEncryptedBackup(uri) }.getOrDefault(false)
+
+    fun restore(uri: Uri, password: String?) {
+        run({ restartRequired = true; "Backup wiederhergestellt. Die App startet neu." }) {
+            service.restore(uri, password?.toCharArray())
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExportScreen(onBack: () -> Unit) {
-    Text("Export folgt")
+    val vm = appViewModel { c, _ -> ExportViewModel(c.repository, c.exportService) }
+    val data by vm.data.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val today = LocalDate.now()
+
+    var password by remember { mutableStateOf("") }
+    var passwordRepeat by remember { mutableStateOf("") }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var restoreNeedsPassword by remember { mutableStateOf(false) }
+    var restorePassword by remember { mutableStateOf("") }
+
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(vm::exportCsv) }
+    val zipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::exportReceipts) }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let { vm.backup(it, password) }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                restoreNeedsPassword = vm.isEncrypted(uri)
+                restorePassword = ""
+                restoreUri = uri
+            }
+        }
+    }
+
+    LaunchedEffect(vm.message) {
+        vm.message?.let {
+            snackbar.showSnackbar(it)
+            vm.message = null
+        }
+    }
+    LaunchedEffect(vm.restartRequired) {
+        if (vm.restartRequired) {
+            kotlinx.coroutines.delay(1_500)
+            ExportService.restartApp(context)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Export und Backup") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val d = data ?: return@Scaffold
+        Column(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+            Section("Kosten und Belege exportieren", "Gilt für CSV und ZIP. Das Backup enthält immer alles.") {
+                if (d.vehicles.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = vm.vehicleId == null, onClick = { vm.vehicleId = null }, label = { Text("Alle Fahrzeuge") })
+                        d.vehicles.forEach { v ->
+                            FilterChip(selected = vm.vehicleId == v.id, onClick = { vm.vehicleId = v.id }, label = { Text(v.nickname) })
+                        }
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Period.entries.forEach { p -> FilterChip(selected = vm.period == p, onClick = { vm.period = p }, label = { Text(p.label) }) }
+                }
+                val selected = vm.selected(d)
+                Text(
+                    "${selected.size} Einträge, ${selected.sumOf { it.attachmentNames.size }} Belege",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { csvLauncher.launch("blechakte-kosten-$today.csv") }, enabled = !vm.busy && selected.isNotEmpty()) {
+                        Text("CSV für Excel")
+                    }
+                    OutlinedButton(onClick = { zipLauncher.launch("blechakte-belege-$today.zip") }, enabled = !vm.busy && selected.isNotEmpty()) {
+                        Text("Belege als ZIP")
+                    }
+                }
+            }
+
+            Section(
+                "Backup erstellen",
+                "Sichert alle Fahrzeuge, Einträge und Belege in eine Datei, z. B. auf USB, SD-Karte oder in einen Cloud-Ordner. " +
+                    "Mit Passwort ist die Datei verschlüsselt; ohne das Passwort lässt sie sich nicht wiederherstellen.",
+            ) {
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it }, label = { Text("Passwort (optional)") },
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+                )
+                if (password.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = passwordRepeat, onValueChange = { passwordRepeat = it }, label = { Text("Passwort wiederholen") },
+                        visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                        isError = passwordRepeat.isNotEmpty() && passwordRepeat != password,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                val passwordOk = password.isEmpty() || password == passwordRepeat
+                Button(
+                    onClick = {
+                        val ext = if (password.isEmpty()) "zip" else "blechakte"
+                        backupLauncher.launch("blechakte-backup-$today.$ext")
+                    },
+                    enabled = !vm.busy && passwordOk,
+                ) { Text("Backup speichern") }
+            }
+
+            Section("Backup wiederherstellen", "Ersetzt alle Daten in der App durch den Stand des Backups.") {
+                OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("*/*")) }, enabled = !vm.busy) { Text("Backup auswählen") }
+            }
+        }
+    }
+
+    restoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Alle Daten ersetzen?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Alle Fahrzeuge, Einträge und Belege in der App werden durch das Backup ersetzt. Das lässt sich nicht rückgängig machen.")
+                    if (restoreNeedsPassword) {
+                        OutlinedTextField(
+                            value = restorePassword, onValueChange = { restorePassword = it }, label = { Text("Passwort des Backups") },
+                            visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.restore(uri, if (restoreNeedsPassword) restorePassword else null)
+                        restoreUri = null
+                    },
+                    enabled = !restoreNeedsPassword || restorePassword.isNotEmpty(),
+                ) { Text("Ersetzen") }
+            },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, description: String, content: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            content()
+        }
+    }
 }
