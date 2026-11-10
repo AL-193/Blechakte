@@ -56,6 +56,7 @@ fun TextInput(
     error: String? = null,
     supporting: String? = null,
     singleLine: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -66,6 +67,7 @@ fun TextInput(
         minLines = if (singleLine) 1 else 2,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, capitalization = capitalization),
         suffix = suffix?.let { { Text(it) } },
+        trailingIcon = trailing,
         isError = error != null,
         supportingText = (error ?: supporting)?.let { { Text(it) } },
     )

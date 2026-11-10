@@ -65,10 +65,10 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 
 ## Meilensteine
 
-1. **M1 – Grundgerüst und Kernfunktionen (fertig):** Fahrzeuge, Tankungen/Ladungen und Kosten manuell, Belege, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup.
+1. **M1 – Grundgerüst und Kernfunktionen (fertig):** Fahrzeuge, Tankungen/Ladungen und Kosten manuell, Belege, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle, Termine mit Benachrichtigung.
 3. **M3 – OCR:** Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen.
-4. **M4 – Komfort:** Tankstelle per Standort mit Preis, Widget.
+4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Widget.
 5. **M5 – Server:** Docker-Compose-Server, Sync und Import von App-Backups.
 
 ## Dokumentation

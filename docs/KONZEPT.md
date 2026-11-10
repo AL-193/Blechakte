@@ -24,6 +24,7 @@ Der erste nutzbare Stand (MVP) umfasst Fahrzeuge, Tankungen, Kosten mit Belegfot
 | Termine und Erinnerungen (HU, Service, Reifenwechsel, Versicherungsablauf) | Soll | M2 |
 | Tankbeleg per OCR auslesen | Soll | M3 |
 | Rechnung/Police/Steuerbescheid per OCR auslesen | Soll | M3 |
+| Adresse der Tankstelle per Standort (GPS) | Soll | M1 |
 | Tankstelle per Standort + aktueller Preis | Soll | M4 |
 | Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M1 |
 | Sync mit eigenem Server (Docker) | Kann | M5 |
@@ -75,6 +76,8 @@ Kosten, Versicherung, Steuer und Unfallkosten fließen über eine gemeinsame Sic
 ## Tanken per Standort
 
 Beim Öffnen von „Neue Tankung“ ermittelt die App die nächste Tankstelle und trägt den aktuellen Preis für den Kraftstoff des Fahrzeugs ein. Offen bleiben nur Liter und km-Stand; Gesamtbetrag und Strecke rechnet die App.
+
+**Schon in M1:** Ein Standort-Knopf im Adressfeld ermittelt einmalig den aktuellen Standort und trägt die Adresse ein („Hauptstraße 5, 10115 Berlin“). Die Standortfreigabe wird erst beim ersten Tippen erfragt; Koordinaten werden nicht gespeichert. Ohne Google-Dienste nutzt die App den Android-eigenen Standortdienst. Die Schritte 2 bis 4 (Tankstelle und Preis über Tankerkönig) folgen mit M4.
 
 1. Standort einmalig abfragen (Fused Location Provider, Genauigkeit „balanced“, Berechtigung nur während der Nutzung).
 2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`).
@@ -179,10 +182,10 @@ Kosten lassen sich als CSV für Excel exportieren, Belege als ZIP-Archiv. Beide 
 
 Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt werden kann.
 
-1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung.
+1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
 3. **M3 – OCR:** Document Scanner, PDF-Text, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid; Testsammlung von Belegen.
-4. **M4 – Komfort:** Tankstelle per Standort mit Tankerkönig-Preis, Laden für E-Autos, Widget „Schnell tanken“.
+4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Laden für E-Autos, Widget „Schnell tanken“.
 5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 
 ## Entscheidungen

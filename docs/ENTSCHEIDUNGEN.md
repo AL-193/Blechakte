@@ -4,6 +4,7 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-10 | Adresse per Standort in M1 vorgezogen, Preisabruf bleibt M4 | Nur auf Knopfdruck, keine gespeicherten Koordinaten. Fused Location (Google-Dienste) mit Rückfall auf den Android-Standortdienst; Adresse über den Android-Geocoder, ohne API-Schlüssel. |
 | 2026-11-10 | App-Backups müssen auf dem Server (M5) importierbar sein | Umstieg von „nur lokal“ auf „mit Server“ ohne Datenverlust. Das Backup-Format ist deshalb eine versionierte Schnittstelle ([BACKUP-FORMAT.md](BACKUP-FORMAT.md)); der Server übernimmt UUIDs, Zeitstempel und Löschmarken unverändert. |
 | 2026-11-10 | Tankkarte per Auswahlliste (UTA, DKV, Firmenkreditkarte, Sonstiges) und vorbelegt | Weniger Tippen: zuletzt genutzte Karte des Fahrzeugs samt Ausschluss-Einstellung wird übernommen; eigene Karten erscheinen künftig in der Liste. |
 | 2026-11-10 | Kein DI-Framework (Hilt), sondern ein `AppContainer` | Wenige Abhängigkeiten, kein zusätzlicher Annotation-Prozessor, schnellerer Build. Lässt sich später nachrüsten. |
