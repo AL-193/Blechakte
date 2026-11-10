@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -55,7 +56,7 @@ class AppFlowTest {
     }
 
     private fun choose(dropdownLabel: String, option: String) {
-        rule.onNode(hasText(dropdownLabel, substring = true) and hasClickAction()).scrollIfNeeded().performClick()
+        rule.onNode(hasText(dropdownLabel) and hasClickAction()).scrollIfNeeded().performClick()
         rule.onNodeWithText(option).performClick()
     }
 
@@ -93,7 +94,7 @@ class AppFlowTest {
         // Fahrzeug anlegen
         click("Fahrzeug")
         type("Spitzname *", "Bulli")
-        choose("Antrieb", "Diesel")
+        choose("Antrieb *", "Diesel")
         type("Kennzeichen", "B-AB 123")
         type("Hersteller", "VW")
         type("Modell", "T6")
@@ -124,7 +125,7 @@ class AppFlowTest {
         type("Preis", "1,60")
         type("Name, z. B. Aral", "Shell")
         choose("Zahlart", "Tankkarte")
-        type("Tankkarte, z. B. UTA", "UTA")
+        choose("Karte", "UTA")
         switch("Aus Kostenrechnung ausschließen")
         screenshot("04_tankung_tankkarte")
         click("Speichern")
@@ -144,6 +145,17 @@ class AppFlowTest {
         waitForTimeline()
         waitFor("ATU", substring = true)
         screenshot("06_zeitleiste")
+
+        // Nächste Tankung: Zahlart, zuletzt genutzte Karte und Ausschluss sind vorbelegt.
+        click("Tanken")
+        waitFor("Karte")
+        rule.onNode(hasText("Zahlart") and hasText("Tankkarte")).assertExists()
+        rule.onNode(hasText("Karte") and hasText("UTA")).assertExists()
+        rule.onNode(isToggleable() and hasText("Aus Kostenrechnung ausschließen")).scrollIfNeeded().assertIsOn()
+        rule.onNode(hasText("Karte") and hasClickAction()).scrollIfNeeded()
+        screenshot("06b_tankkarte_vorbelegt")
+        rule.onNodeWithContentDescription("Zurück").performClick()
+        waitForTimeline()
 
         // Verbrauch: 48 l auf 800 km = 6,0 l/100 km
         rule.onNodeWithText("6,0 l/100 km", substring = true).assertExists()

@@ -37,6 +37,7 @@ import de.blechakte.data.db.VehicleEntity
 import de.blechakte.data.files.AttachmentStore
 import de.blechakte.domain.EnergyUnit
 import de.blechakte.domain.Formats
+import de.blechakte.domain.FuelCards
 import de.blechakte.domain.PaymentMethod
 import de.blechakte.ui.FuelEditRoute
 import de.blechakte.ui.common.ConfirmDialog
@@ -44,7 +45,6 @@ import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
-import de.blechakte.ui.common.Suggestions
 import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
@@ -69,6 +69,8 @@ data class FuelForm(
     val address: String = "",
     val payment: PaymentMethod = PaymentMethod.DEBIT_CARD,
     val fuelCard: String = "",
+    /** „Sonstiges“ gewählt: Kartenname wird frei eingetippt. */
+    val customCard: Boolean = false,
     val excludeFromCosts: Boolean = false,
     val note: String = "",
     val showErrors: Boolean = false,
@@ -130,12 +132,13 @@ class FuelEditViewModel(
             } else {
                 val last = repository.latestFuel(route.vehicleId)
                 previousOdometer = last?.odometerKm ?: v?.purchaseOdometerKm
+                // Zahlart der letzten Tankung und die zuletzt genutzte Tankkarte des Fahrzeugs vorbelegen.
+                val lastCard = repository.lastFuelCard(route.vehicleId)
                 form = FuelForm(
                     unit = v?.fuelType?.units?.first() ?: EnergyUnit.LITER,
                     payment = last?.paymentMethod ?: PaymentMethod.DEBIT_CARD,
-                    fuelCard = last?.fuelCard.orEmpty(),
-                    excludeFromCosts = last?.excludeFromCosts ?: false,
-                    useTrip = false,
+                    fuelCard = lastCard.orEmpty(),
+                    excludeFromCosts = lastCard?.let { repository.lastExcludeForCard(it) } ?: false,
                 )
             }
         }
@@ -148,6 +151,23 @@ class FuelEditViewModel(
     fun setQuantity(v: String) = update { copy(quantity = v).recalculated() }
     fun setPrice(v: String) = update { copy(price = v).recalculated() }
     fun setTotal(v: String) = update { copy(total = v, totalManual = v.isNotBlank()) }
+
+    val cardOptions: List<String> get() = FuelCards.options(knownCards)
+
+    fun chooseFuelCard(option: String) {
+        if (option == FuelCards.OTHER) {
+            update { copy(customCard = true, fuelCard = "") }
+        } else {
+            update { copy(customCard = false) }
+            setFuelCard(option)
+        }
+    }
+
+    fun fuelCardError(f: FuelForm = form): String? = when {
+        !f.showErrors || f.payment != PaymentMethod.FUEL_CARD || f.fuelCard.isNotBlank() -> null
+        f.customCard -> "Bitte Namen der Karte angeben"
+        else -> "Bitte Tankkarte wählen"
+    }
 
     fun setFuelCard(card: String) {
         update { copy(fuelCard = card) }
@@ -189,7 +209,7 @@ class FuelEditViewModel(
     fun save(onDone: () -> Unit) {
         val f = form.copy(showErrors = true)
         form = f
-        if (odometerError(f) != null || quantityError(f) != null || totalError(f) != null) return
+        if (odometerError(f) != null || quantityError(f) != null || totalError(f) != null || fuelCardError(f) != null) return
         val quantity = Formats.parseDecimal(f.quantity)!!
         val priceMilli = Formats.parseMilli(f.price)
         val totalCents = Formats.parseCents(f.total)?.takeIf { it > 0 }
@@ -315,8 +335,18 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             SectionTitle("Bezahlung")
             Dropdown(f.payment, PaymentMethod.entries, "Zahlart", { it.label }, { vm.update { copy(payment = it) } })
             if (f.payment == PaymentMethod.FUEL_CARD) {
-                TextInput(f.fuelCard, vm::setFuelCard, "Tankkarte, z. B. UTA")
-                Suggestions(f.fuelCard, vm.knownCards, vm::setFuelCard)
+                Dropdown(
+                    value = if (f.customCard) FuelCards.OTHER else f.fuelCard,
+                    options = vm.cardOptions,
+                    label = "Karte",
+                    optionLabel = { it.ifBlank { "Bitte wählen" } },
+                    onSelect = vm::chooseFuelCard,
+                )
+                if (f.customCard) {
+                    TextInput(f.fuelCard, vm::setFuelCard, "Name der Karte", error = vm.fuelCardError(f))
+                } else {
+                    vm.fuelCardError(f)?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
                 SwitchRow(
                     "Aus Kostenrechnung ausschließen", f.excludeFromCosts, { vm.update { copy(excludeFromCosts = it) } },
                     supporting = "Zählt für Verbrauch und km-Stand, aber nicht für die Kosten",

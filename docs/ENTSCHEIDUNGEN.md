@@ -4,6 +4,7 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-10 | Tankkarte per Auswahlliste (UTA, DKV, Firmenkreditkarte, Sonstiges) und vorbelegt | Weniger Tippen: zuletzt genutzte Karte des Fahrzeugs samt Ausschluss-Einstellung wird übernommen; eigene Karten erscheinen künftig in der Liste. |
 | 2026-11-10 | Kein DI-Framework (Hilt), sondern ein `AppContainer` | Wenige Abhängigkeiten, kein zusätzlicher Annotation-Prozessor, schnellerer Build. Lässt sich später nachrüsten. |
 | 2026-11-10 | Suche in M1 ohne FTS-Index | Bei privaten Datenmengen (einige tausend Einträge) reicht die Suche über die geladene Liste. Ein FTS-Index lohnt sich mit dem OCR-Text der Belege in M3. |
 | 2026-11-10 | Laden in kWh schon in M1 | Plug-in- und E-Fahrzeuge brauchen es für einen korrekten Verbrauch; Verbrauch je Einheit (l, kWh) getrennt. |

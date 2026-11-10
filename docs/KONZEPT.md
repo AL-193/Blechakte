@@ -82,7 +82,7 @@ Beim Öffnen von „Neue Tankung“ ermittelt die App die nächste Tankstelle un
 4. Preisfeld je Kraftstoff: Diesel → `diesel`, Benzin → `e5` oder `e10` (pro Fahrzeug einstellbar). Der Abrufzeitpunkt wird mitgespeichert, der Preis bleibt editierbar.
 5. Nutzer gibt Liter und km-Stand ein. Gesamt = Liter × Preis/l, Strecke = km-Stand − letzter km-Stand.
 
-**Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, erscheint der Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Die App merkt sich je Tankkarte die letzte Einstellung und schlägt sie bei der nächsten Tankung mit derselben Karte vor.
+**Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
 
 Rahmenbedingungen der Tankerkönig-API (aus Erfahrung, vor Umsetzung auf der Projektseite prüfen):
 

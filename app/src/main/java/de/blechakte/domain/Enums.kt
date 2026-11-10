@@ -14,6 +14,21 @@ enum class EnergyUnit(val label: String, val consumptionLabel: String) {
     KWH("kWh", "kWh/100 km"),
 }
 
+/** Gängige Tankkarten für die Auswahlliste. Selbst eingetragene Karten kommen beim nächsten Mal dazu. */
+object FuelCards {
+    val presets = listOf("UTA", "DKV", "Firmenkreditkarte")
+    const val OTHER = "Sonstiges"
+
+    /** Voreinstellungen plus früher selbst eingetragene Karten (ohne Dubletten), „Sonstiges“ zuletzt. */
+    fun options(known: List<String>): List<String> {
+        val custom = known.map { it.trim() }
+            .filter { k -> k.isNotEmpty() && presets.none { it.equals(k, ignoreCase = true) } && !k.equals(OTHER, ignoreCase = true) }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+        return presets + custom + OTHER
+    }
+}
+
 enum class PaymentMethod(val label: String) {
     CASH("Bar"),
     DEBIT_CARD("EC-Karte"),

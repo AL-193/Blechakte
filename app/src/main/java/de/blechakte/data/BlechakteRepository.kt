@@ -85,6 +85,8 @@ class BlechakteRepository(
 
     suspend fun knownFuelCards(): List<String> = fuelDao.knownFuelCards()
 
+    suspend fun lastFuelCard(vehicleId: String): String? = fuelDao.lastFuelCard(vehicleId)
+
     suspend fun saveFuel(entry: FuelEntryEntity, added: List<AttachmentStore.Staged>, removedIds: Set<String>) =
         saveWithAttachments(OwnerType.FUEL, entry.id, added, removedIds) {
             fuelDao.upsert(entry.copy(updatedAt = System.currentTimeMillis()))

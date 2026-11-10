@@ -62,6 +62,15 @@ class FormatsAndCsvTest {
     }
 
     @Test
+    fun `Tankkarten-Auswahl enthält Voreinstellungen und eigene Karten`() {
+        assertEquals(listOf("UTA", "DKV", "Firmenkreditkarte", "Sonstiges"), FuelCards.options(emptyList()))
+        assertEquals(
+            listOf("UTA", "DKV", "Firmenkreditkarte", "Aral Card", "Shell Card", "Sonstiges"),
+            FuelCards.options(listOf("uta", "Shell Card", " shell card", "Aral Card", "")),
+        )
+    }
+
+    @Test
     fun `Suche über Text und Filter`() {
         val a = LedgerEntry(
             id = "a", vehicleId = "v1", kind = EntryKind.COST, date = LocalDate.of(2026, 3, 1), odometerKm = 1,

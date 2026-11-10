@@ -47,6 +47,13 @@ interface FuelDao {
     )
     suspend fun lastExcludeForCard(card: String): Boolean?
 
+    /** Zuletzt genutzte Tankkarte eines Fahrzeugs, als Vorschlag beim nächsten Tanken. */
+    @Query(
+        "SELECT fuelCard FROM fuel_entry WHERE vehicleId = :vehicleId AND fuelCard != '' AND deletedAt IS NULL " +
+            "ORDER BY date DESC, odometerKm DESC LIMIT 1",
+    )
+    suspend fun lastFuelCard(vehicleId: String): String?
+
     @Query("SELECT DISTINCT fuelCard FROM fuel_entry WHERE fuelCard != '' AND deletedAt IS NULL ORDER BY fuelCard")
     suspend fun knownFuelCards(): List<String>
 
