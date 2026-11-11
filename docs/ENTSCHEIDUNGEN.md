@@ -4,6 +4,13 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-11 | Versionsnummer 0.3.0 für den Stand mit Meilenstein 3 | Kein neues Datenbankschema (das Feld für den Belegtext gab es schon); Backups bleiben bei Datenbankversion 2. |
+| 2026-11-11 | Suche im Belegtext weiter ohne FTS-Index | Der Text hängt am Beleg und wird mit der ohnehin geladenen Liste durchsucht; bei privaten Datenmengen reicht das. Ein Index wäre eine Schemaänderung ohne spürbaren Gewinn. |
+| 2026-11-11 | Erkannte Werte werden vorgeschlagen, nicht automatisch eingetragen | Die Karte zeigt, was gelesen wurde und was unsicher ist; so überschreibt die Erkennung nie unbemerkt eine Eingabe. |
+| 2026-11-11 | Tankbeleg über die Rechenprobe Menge × Preis = Betrag | Passen drei Zahlen des Belegs zusammen, sind sie sicher, egal wie die Kette den Beleg aufbaut. Ohne Probe gelten die Werte als unsicher. |
+| 2026-11-11 | Rechnungspositionen netto werden auf brutto umgerechnet | Werkstätten weisen Positionen meist netto aus; die App führt Bruttokosten. Die Umrechnung verteilt so, dass die Summe genau den Bruttobetrag ergibt. |
+| 2026-11-11 | PDFs rendern und lesen statt Textebene auslesen (kein PdfBox) | Ein Weg für PDFs mit und ohne Textebene, mehrere MB weniger App-Größe. Gedruckter Text wird bei rund 200 dpi zuverlässig erkannt. |
+| 2026-11-11 | Modell der Texterkennung steckt in der App | Funktioniert sofort und ohne Netz, auch an der Tankstelle direkt nach der Installation. Kostet rund 10 MB je Prozessorarchitektur; deshalb enthält die App nur noch ARM (arm64-v8a, armeabi-v7a), x86-Emulatoren brauchen eine angepasste Build-Datei. |
 | 2026-11-11 | Versionsnummer 0.2.0 für den Stand mit Meilenstein 2 | Die Datenbank hat ein neues Schema; ein Release-Tag (z. B. `v0.2.0-alpha`) setzt weiterhin der Projektinhaber. |
 | 2026-11-11 | Benachrichtigung je Termin höchstens zweimal (bald fällig, überfällig) | Keine tägliche Wiederholung, die man irgendwann abschaltet. Ohne Erlaubnis wird nichts als gemeldet vermerkt und später nachgeholt. |
 | 2026-11-11 | Hintergrundprüfung der Termine mit WorkManager alle 12 Stunden | Termine sind tagesgenau; exakte Alarme (eigene Berechtigung, mehr Akkuverbrauch) sind dafür unnötig. Zusätzlich wird bei jedem App-Start geprüft. |

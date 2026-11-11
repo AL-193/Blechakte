@@ -1,6 +1,6 @@
 # Blechakte – Konzept
 
-Stand: 2026-11-11 (Meilensteine 1 und 2 umgesetzt)
+Stand: 2026-11-11 (Meilensteine 1 bis 3 umgesetzt)
 
 Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
 
@@ -102,10 +102,11 @@ Alle Belege werden komplett auf dem Gerät ausgewertet: Texterkennung mit ML Kit
 
 Ablauf:
 
-1. Aufnahme über den ML Kit Document Scanner (Kantenerkennung, Zuschnitt, Kontrast) oder Import eines Bilds/PDFs über den System-Dateiauswahldialog.
-2. PDF mit Textebene: Text direkt auslesen (PdfBox-Android). PDF ohne Textebene: Seiten mit `PdfRenderer` als Bild rendern und per OCR lesen.
-3. Erkannte Textzeilen mit Position an einen Parser je Belegart geben.
-4. Parser liefert Felder mit Konfidenz; unsichere Felder werden im Formular markiert.
+1. Aufnahme über den ML Kit Document Scanner (Kantenerkennung, Zuschnitt, Kontrast; ohne Google-Dienste ersatzweise die Kamera) oder Import eines Bilds/PDFs über den System-Dateiauswahldialog. Der Belegabschnitt steht in den Formularen oben.
+2. PDFs werden Seite für Seite mit `PdfRenderer` gerendert (höchstens 6 Seiten) und wie ein Bild gelesen, egal ob sie eine Textebene haben.
+3. Die erkannten Textstücke werden anhand ihrer Lage zu Belegzeilen zusammengesetzt (schiefe Fotos werden dabei zurückgedreht) und an den Parser der Belegart gegeben; die Belegart ergibt sich aus dem Formular.
+4. Der Parser liefert die Felder und merkt an, welche unsicher sind. Das Formular zeigt eine Karte „Aus dem Beleg gelesen“; übernommen wird erst auf Knopfdruck, unsichere Werte sind markiert und werden danach als „Bitte prüfen“ genannt.
+5. Der gelesene Text bleibt am Beleg, ist in der Beleganzeige einsehbar und wird von der Suche durchsucht. Belege aus älteren Versionen liest die App einmalig im Hintergrund nach.
 
 | Belegart | Ausgelesene Felder | Erkennung |
 | --- | --- | --- |
@@ -146,7 +147,7 @@ Tankungen mit dem Schalter „Aus Kostenrechnung ausschließen“ zählen weiter
 
 Suche und Filter:
 
-- Volltextsuche über Notizen, Anbieter, Positionen und Belegnamen; ab M3 auch über den OCR-Rohtext (dann mit FTS-Index).
+- Volltextsuche über Notizen, Anbieter, Positionen, Belegnamen und den per Texterkennung gelesenen Belegtext.
 - Filter nach Fahrzeug, Zeitraum, Kategorie, Betrag von/bis, DIY/Werkstatt, Zahlart/Tankkarte, „mit Beleg“.
 - Treffer öffnen direkt den Eintrag mit Belegvorschau.
 
@@ -184,7 +185,7 @@ Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt wer
 
 1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
-3. **M3 – OCR:** Document Scanner, PDF-Text, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid; Testsammlung von Belegen.
+3. **M3 – OCR (fertig, noch ohne Gerätetest):** Document Scanner, PDF lesen, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid, Suche im Belegtext. Offen: Sammlung echter, anonymisierter Belege als Prüfgrundlage; bisher sind die Testbelege nachgestellt.
 4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Laden für E-Autos, Widget „Schnell tanken“.
 5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 

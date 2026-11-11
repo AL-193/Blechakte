@@ -2,7 +2,7 @@
 
 Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Geld oder Papier kostet: Tankungen, Werkstatt- und Teilerechnungen, Versicherung, Kfz-Steuer, Unfälle und Termine, jeweils mit Belegfoto oder PDF. Daraus berechnet die App Verbrauch, Kosten je Kilometer und Kosten je Monat.
 
-**Status:** Meilenstein 1 und 2 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege, Statistik, Suche, CSV-/ZIP-Export und Backup. Als Nächstes folgt M3 (Texterkennung für Belege).
+**Status:** Meilenstein 1 bis 3 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup. Die Texterkennung ist bisher nur mit nachgestellten Belegtexten geprüft, nicht mit echten Fotos auf einem Gerät. Als Nächstes folgt M4 (Tankstelle und Preis per Standort).
 
 ## App ausprobieren
 
@@ -33,9 +33,9 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 | --- | --- | --- |
 | ![Zeitleiste](docs/screenshots/06_zeitleiste.png) | ![Termine](docs/screenshots/13_termine.png) | ![Statistik](docs/screenshots/07_statistik.png) |
 
-| Tankung (Standort-Knopf, Tankkarte) | Unfall (Rechnungen, Erstattung, Eigenanteil) | Export |
+| Beleg gelesen (Vorschlag zum Übernehmen) | Unfall (Rechnungen, Erstattung, Eigenanteil) | Export |
 | --- | --- | --- |
-| ![Tankung](docs/screenshots/04_tankung_tankkarte.png) | ![Unfall](docs/screenshots/12_unfall.png) | ![Export](docs/screenshots/10_export.png) |
+| ![Beleg gelesen](docs/screenshots/03a_beleg_gelesen.png) | ![Unfall](docs/screenshots/12_unfall.png) | ![Export](docs/screenshots/10_export.png) |
 
 ## Kernideen
 
@@ -44,7 +44,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 - **Ehrliche Kosten:** Versicherung und Kfz-Steuer werden in der Statistik anteilig auf die Monate verteilt; bei Unfällen zählt der Eigenanteil (Rechnungen minus Erstattung).
 - **Nichts verpassen:** Termine nach Datum oder km-Stand (HU, Service, Reifen, Kündigungsfrist der Versicherung) mit Benachrichtigung, auch wenn die App nicht offen ist.
 - **Excel-tauglich:** Kosten als CSV, das deutsches Excel per Doppelklick richtig öffnet.
-- **Wenig tippen:** Gesamtbetrag aus Menge × Preis, km-Stand oder gefahrene km, Vorschläge für Werkstatt und Tankkarte. Später Tankstelle und Literpreis per Standort (Tankerkönig) und Texterkennung für Belege (ML Kit).
+- **Wenig tippen:** Beleg scannen oder PDF wählen, die App liest die Werte auf dem Gerät und schlägt sie zum Übernehmen vor. Dazu Gesamtbetrag aus Menge × Preis, km-Stand oder gefahrene km, Vorschläge für Werkstatt und Tankkarte. Später Tankstelle und Literpreis per Standort (Tankerkönig).
 
 ## Technik
 
@@ -57,7 +57,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 | Lokale Daten | Room (SQLite, Schema-Version 2 mit Migration), Belege als Dateien im App-Speicher |
 | Hintergrund | WorkManager prüft zweimal täglich auf fällige Termine |
 | Tests | JUnit für Fachlogik, Robolectric + Compose-Test für den Durchklick-Test |
-| Texterkennung (M3) | ML Kit Text Recognition v2 + Document Scanner, auf dem Gerät |
+| Texterkennung | ML Kit Text Recognition (Modell in der App) und Document Scanner, auf dem Gerät; PDFs werden gerendert und gelesen; eigene Regeln je Belegart |
 | Kraftstoffpreise (M4) | Tankerkönig-API (eigener API-Key je Nutzer) |
 | Server (M5) | offen: Ktor oder FastAPI, PostgreSQL, Docker Compose |
 
@@ -65,8 +65,9 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 
 ```
 app/src/main/java/de/blechakte/
-├── domain/      Fachlogik ohne Android: Statistik, Monatsverteilung, Termin-Logik, Suche, CSV, Belegarchiv, Backup-Verschlüsselung
-├── data/        Room-Datenbank, Belegablage, Repository, Export/Backup, Standort, Termin-Benachrichtigungen
+├── domain/      Fachlogik ohne Android: Statistik, Monatsverteilung, Termin-Logik, Suche, CSV, Belegarchiv, Backup-Verschlüsselung,
+│                Beleg-Auswertung (domain/ocr: Tankbeleg, Rechnung, Police, Steuerbescheid)
+├── data/        Room-Datenbank, Belegablage, Repository, Export/Backup, Standort, Termin-Benachrichtigungen, Texterkennung
 └── ui/          Compose-Oberfläche: Fahrzeuge, Formulare, Belege, Termine, Statistik, Suche, Export
 app/src/test/    Unit-Tests der Fachlogik und Oberflächentest
 app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
@@ -76,7 +77,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 
 1. **M1 – Grundgerüst und Kernfunktionen (fertig):** Fahrzeuge, Tankungen/Ladungen und Kosten manuell, Belege, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Kfz-Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung.
-3. **M3 – OCR:** Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen.
+3. **M3 – Texterkennung (fertig, noch ohne Gerätetest):** Dokumentenscanner, Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen, Suche im Belegtext.
 4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Widget.
 5. **M5 – Server:** Docker-Compose-Server, Sync und Import von App-Backups.
 

@@ -56,6 +56,7 @@ Hinweise zu Version 2:
 - Eine Erstattung steht am Unfall (`accident.reimbursedCents`, `reimbursedOn`) und ist kein eigener Datensatz.
 - `attachment.ownerType` kennt zusätzlich `INSURANCE`, `TAX` und `ACCIDENT`.
 - `reminder.doneAt` (Zeitstempel) markiert erledigte Termine; `reminder.sourceId` verweist auf den Eintrag, aus dem ein Termin automatisch entstand (Kündigungsfrist einer Versicherung).
+- `attachment.ocrText` enthält seit App-Version 0.3 den per Texterkennung gelesenen Text des Belegs (Zeilen mit `\n` getrennt). NULL = noch nicht gelesen, leer = nichts erkannt. Das Schema ist dafür unverändert.
 - `reminder.notifiedStage` merkt sich nur, ob dieses Gerät schon benachrichtigt hat. Ein Server-Import kann den Wert übernehmen oder auf 0 setzen; für den Sync ist er ohne Bedeutung.
 
 | Datentyp | Speicherung |
