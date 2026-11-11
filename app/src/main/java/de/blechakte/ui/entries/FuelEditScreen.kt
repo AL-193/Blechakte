@@ -36,6 +36,9 @@ import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.FuelEntryEntity
 import de.blechakte.data.db.VehicleEntity
 import de.blechakte.data.files.AttachmentStore
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.domain.ocr.FuelReceipt
+import de.blechakte.domain.ocr.FuelReceiptParser
 import de.blechakte.domain.EnergyUnit
 import de.blechakte.domain.Formats
 import de.blechakte.domain.FuelCards
@@ -90,6 +93,7 @@ class FuelEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
     location: LocationService,
+    recognizer: TextRecognizer,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<FuelEditRoute>()
@@ -107,7 +111,10 @@ class FuelEditViewModel(
         private set
     var knownCards by mutableStateOf<List<String>>(emptyList())
         private set
-    val attachments = AttachmentDraft(store, viewModelScope)
+    val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
+        val receipt = FuelReceiptParser.parse(rows)
+        attachments.suggestion = OcrSuggestion(receipt.fields()) { apply(receipt) }
+    }
 
     init {
         viewModelScope.launch {
@@ -152,6 +159,31 @@ class FuelEditViewModel(
 
     fun update(change: FuelForm.() -> FuelForm) {
         form = form.change()
+    }
+
+    /** Übernimmt die aus dem Beleg gelesenen Werte; nicht erkannte Felder bleiben, wie sie sind. */
+    private fun apply(r: FuelReceipt) {
+        val units = vehicle?.fuelType?.units ?: listOf(EnergyUnit.LITER)
+        update {
+            copy(
+                date = r.date ?: date,
+                unit = r.unit?.takeIf { it in units } ?: unit,
+                odometer = r.odometerKm?.toString() ?: odometer,
+                useTrip = if (r.odometerKm != null) false else useTrip,
+                quantity = r.quantity?.let { Formats.decimal(it, 2) } ?: quantity,
+                price = r.unitPriceMilli?.let(Formats::milliPlain) ?: price,
+                total = r.totalCents?.let(Formats::centsPlain) ?: total,
+                totalManual = if (r.totalCents != null) true else totalManual,
+                station = r.station ?: station,
+                address = r.address ?: address,
+                payment = r.payment ?: payment,
+                note = if (note.isBlank() && r.fuelLabel != null) r.fuelLabel else note,
+            ).recalculated()
+        }
+        r.fuelCard?.let { card ->
+            update { copy(customCard = cardOptions.none { it.equals(card, ignoreCase = true) }) }
+            setFuelCard(cardOptions.firstOrNull { it.equals(card, ignoreCase = true) } ?: card)
+        }
     }
 
     fun setQuantity(v: String) = update { copy(quantity = v).recalculated() }
@@ -263,7 +295,7 @@ class FuelEditViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
-    val vm = appViewModel { c, h -> FuelEditViewModel(c.repository, c.attachmentStore, c.locationService, h) }
+    val vm = appViewModel { c, h -> FuelEditViewModel(c.repository, c.attachmentStore, c.locationService, c.textRecognizer, h) }
     val f = vm.form
     val units = vm.vehicle?.fuelType?.units ?: listOf(EnergyUnit.LITER)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -289,6 +321,8 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AttachmentSection(vm.attachments, onOpenAttachment)
+            SectionTitle("Tankung")
             if (units.size > 1) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     units.forEach { u ->
@@ -362,7 +396,6 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             SectionTitle("Notiz")
             TextInput(f.note, { vm.update { copy(note = it) } }, "Notiz", singleLine = false)
 
-            AttachmentSection(vm.attachments, onOpenAttachment)
             Text(" ", style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -42,6 +42,9 @@ import de.blechakte.data.db.CostEntryEntity
 import de.blechakte.data.db.CostLineItemEntity
 import de.blechakte.data.db.newId
 import de.blechakte.data.files.AttachmentStore
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.domain.ocr.Invoice
+import de.blechakte.domain.ocr.InvoiceParser
 import de.blechakte.domain.CostCategory
 import de.blechakte.domain.Execution
 import de.blechakte.domain.Formats
@@ -87,6 +90,7 @@ data class CostForm(
 class CostEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
+    recognizer: TextRecognizer,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<CostEditRoute>()
@@ -100,7 +104,10 @@ class CostEditViewModel(
     /** Unfälle des Fahrzeugs, denen die Rechnung zugeordnet werden kann. */
     var accidents by mutableStateOf<List<AccidentEntity>>(emptyList())
         private set
-    val attachments = AttachmentDraft(store, viewModelScope)
+    val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
+        val invoice = InvoiceParser.parse(rows)
+        attachments.suggestion = OcrSuggestion(invoice.fields()) { apply(invoice) }
+    }
 
     init {
         // Aus einem Unfall heraus angelegt: Zuordnung und die übliche Einordnung vorbelegen.
@@ -138,6 +145,28 @@ class CostEditViewModel(
 
     fun update(change: CostForm.() -> CostForm) {
         form = form.change()
+    }
+
+    /** Übernimmt die aus der Rechnung gelesenen Werte; schon eingetragene Positionen bleiben erhalten. */
+    private fun apply(r: Invoice) = update {
+        copy(
+            date = r.date ?: date,
+            provider = r.vendor ?: provider,
+            category = r.category ?: category,
+            execution = r.execution ?: execution,
+            odometer = r.odometerKm?.toString() ?: odometer,
+            total = r.grossCents?.let(Formats::centsPlain) ?: total,
+            vat = r.vatCents?.let(Formats::centsPlain) ?: vat,
+            note = if (note.isBlank() && r.invoiceNumber != null) "Rechnung Nr. ${r.invoiceNumber}" else note,
+            items = if (items.isNotEmpty()) items else r.items.map {
+                LineItemForm(
+                    description = it.description,
+                    partNumber = it.partNumber,
+                    quantity = Formats.decimal(it.quantity, if (it.quantity % 1.0 == 0.0) 0 else 2),
+                    total = Formats.centsPlain(it.totalCents),
+                )
+            },
+        )
     }
 
     fun setCategory(category: CostCategory) = update {
@@ -212,7 +241,7 @@ class CostEditViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CostEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
-    val vm = appViewModel { c, h -> CostEditViewModel(c.repository, c.attachmentStore, h) }
+    val vm = appViewModel { c, h -> CostEditViewModel(c.repository, c.attachmentStore, c.textRecognizer, h) }
     val f = vm.form
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -237,6 +266,8 @@ fun CostEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AttachmentSection(vm.attachments, onOpenAttachment)
+            SectionTitle("Rechnung")
             DateInput(f.date, { d -> d?.let { vm.update { copy(date = it) } } }, "Datum")
             Dropdown(f.category, CostCategory.entries, "Kategorie", { it.label }, vm::setCategory)
             TextInput(f.provider, { vm.update { copy(provider = it) } }, "Anbieter / Werkstatt / Shop")
@@ -307,7 +338,6 @@ fun CostEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             SectionTitle("Notiz")
             TextInput(f.note, { vm.update { copy(note = it) } }, "Notiz", singleLine = false)
 
-            AttachmentSection(vm.attachments, onOpenAttachment)
             Text(" ")
         }
     }

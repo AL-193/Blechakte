@@ -1,6 +1,19 @@
 package de.blechakte.ui.entries
 
+import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.LocalActivity
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.TextButton
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.data.ocr.toOcrText
+import de.blechakte.domain.ocr.OcrField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -19,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,8 +62,23 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 
-/** Belege eines Formulars: gespeicherte, neu vorgemerkte und zum Entfernen markierte. */
-class AttachmentDraft(private val store: AttachmentStore, private val scope: CoroutineScope) {
+/** Vorschlag aus der Texterkennung: gelesene Werte und die Aktion, die sie ins Formular übernimmt. */
+class OcrSuggestion(val fields: List<OcrField>, val applied: Boolean = false, val apply: () -> Unit) {
+    val unsureLabels: List<String> get() = fields.filterNot { it.sure }.map { it.label }
+}
+
+/**
+ * Belege eines Formulars: gespeicherte, neu vorgemerkte und zum Entfernen markierte.
+ *
+ * Mit [recognizer] wird jeder neue Beleg sofort gelesen. Der Text bleibt am Beleg (für die Suche), und
+ * [onText] bekommt die Zeilen aller neuen Belege, damit das Formular daraus Werte vorschlagen kann.
+ */
+class AttachmentDraft(
+    private val store: AttachmentStore,
+    private val scope: CoroutineScope,
+    private val recognizer: TextRecognizer? = null,
+    private val onText: (List<String>) -> Unit = {},
+) {
     var existing by mutableStateOf<List<AttachmentEntity>>(emptyList())
     var staged by mutableStateOf<List<AttachmentStore.Staged>>(emptyList())
         private set
@@ -59,10 +86,21 @@ class AttachmentDraft(private val store: AttachmentStore, private val scope: Cor
         private set
     var busy by mutableStateOf(false)
         private set
+    /** Die Texterkennung läuft gerade. */
+    var reading by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
         private set
+    var suggestion by mutableStateOf<OcrSuggestion?>(null)
+
+    val readsText: Boolean get() = recognizer != null
+    private var pending = 0
+    private val rowsByFile = mutableMapOf<String, List<String>>()
 
     fun addFromUri(uri: Uri) = stage { store.stage(uri) }
+
+    /** Seite aus dem Dokumentenscanner. */
+    fun addScan(uri: Uri) = stage { store.stageScan(uri, "Scan ${Formats.date(LocalDate.now())}.jpg") }
 
     fun cameraTarget(): Pair<File, Uri> = store.newCameraTarget()
 
@@ -77,6 +115,7 @@ class AttachmentDraft(private val store: AttachmentStore, private val scope: Cor
     fun removeStaged(item: AttachmentStore.Staged) {
         store.discard(item)
         staged = staged - item
+        rowsByFile.remove(item.file.absolutePath)
     }
 
     /** Nach dem Speichern sind die Dateien übernommen; beim Abbrechen werden sie verworfen. */
@@ -85,15 +124,37 @@ class AttachmentDraft(private val store: AttachmentStore, private val scope: Cor
         staged = emptyList()
     }
 
+    fun applySuggestion() {
+        val s = suggestion ?: return
+        s.apply()
+        suggestion = OcrSuggestion(s.fields, applied = true, apply = s.apply)
+    }
+
     private fun stage(block: suspend () -> AttachmentStore.Staged) {
         scope.launch {
+            pending++
             busy = true
             error = null
             runCatching { block() }
-                .onSuccess { staged = staged + it }
+                .onSuccess { read(it) }
                 .onFailure { error = "Beleg konnte nicht übernommen werden: ${it.message}" }
-            busy = false
+            pending--
+            busy = pending > 0
         }
+    }
+
+    private suspend fun read(item: AttachmentStore.Staged) {
+        val recognizer = recognizer
+        if (recognizer == null) {
+            staged = staged + item
+            return
+        }
+        reading = true
+        val rows = runCatching { recognizer.recognize(item.file, item.mimeType) }.getOrElse { emptyList() }
+        reading = pending > 1
+        staged = staged + item.copy(ocrText = rows.toOcrText())
+        rowsByFile[item.file.absolutePath] = rows
+        onText(staged.flatMap { rowsByFile[it.file.absolutePath].orEmpty() })
     }
 }
 
@@ -109,21 +170,48 @@ fun AttachmentSection(draft: AttachmentDraft, onOpen: (String) -> Unit) {
         uris.forEach(draft::addFromUri)
     }
 
+    val launchCamera = {
+        val (file, uri) = draft.cameraTarget()
+        pendingCameraFile = file.absolutePath
+        camera.launch(uri)
+    }
+    // Dokumentenscanner der Google-Dienste (Kanten, Zuschnitt, Kontrast). Fehlt er, übernimmt die Kamera.
+    val activity = LocalActivity.current
+    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages?.forEach { draft.addScan(it.imageUri) }
+        }
+    }
+
     SectionTitle("Belege")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = {
-            val (file, uri) = draft.cameraTarget()
-            pendingCameraFile = file.absolutePath
-            camera.launch(uri)
+            if (activity == null) {
+                launchCamera()
+            } else {
+                runCatching {
+                    GmsDocumentScanning.getClient(scannerOptions).getStartScanIntent(activity)
+                        .addOnSuccessListener { scanner.launch(IntentSenderRequest.Builder(it).build()) }
+                        .addOnFailureListener { launchCamera() }
+                }.onFailure { launchCamera() }
+            }
         }) {
-            Icon(Icons.Default.PhotoCamera, null)
-            Text("  Foto")
+            Icon(Icons.Default.DocumentScanner, null)
+            Text("  Scannen")
         }
         OutlinedButton(onClick = { picker.launch(arrayOf("image/*", "application/pdf")) }) {
             Icon(Icons.Default.AttachFile, null)
             Text("  Bild oder PDF")
         }
     }
+    if (draft.readsText && draft.staged.isEmpty() && draft.suggestion == null && !draft.busy) {
+        Text(
+            "Die Werte werden aus dem Beleg gelesen und zum Übernehmen vorgeschlagen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (draft.reading) Text("Beleg wird gelesen …", style = MaterialTheme.typography.bodySmall)
     if (draft.busy) LinearProgressIndicator(Modifier.padding(top = 8.dp))
     draft.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
@@ -148,6 +236,60 @@ fun AttachmentSection(draft: AttachmentDraft, onOpen: (String) -> Unit) {
                     onClick = null,
                     onRemove = { draft.removeStaged(s) },
                 )
+            }
+        }
+    }
+    draft.suggestion?.let { OcrSuggestionCard(it, onApply = draft::applySuggestion, onDismiss = { draft.suggestion = null }) }
+}
+
+private val scannerOptions = GmsDocumentScannerOptions.Builder()
+    .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+    .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+    .setGalleryImportAllowed(false)
+    .setPageLimit(10)
+    .build()
+
+/** Zeigt die aus dem Beleg gelesenen Werte; übernommen wird erst auf Knopfdruck. */
+@Composable
+fun OcrSuggestionCard(suggestion: OcrSuggestion, onApply: () -> Unit, onDismiss: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            when {
+                suggestion.fields.isEmpty() -> {
+                    Text("Auf dem Beleg wurden keine Werte erkannt", style = MaterialTheme.typography.titleSmall)
+                    Text("Der Beleg wird trotzdem gespeichert. Bitte die Felder von Hand ausfüllen.", style = MaterialTheme.typography.bodySmall)
+                }
+                suggestion.applied -> {
+                    Text("Werte aus dem Beleg übernommen", style = MaterialTheme.typography.titleSmall)
+                    val unsure = suggestion.unsureLabels
+                    Text(
+                        if (unsure.isEmpty()) "Bitte kurz mit dem Beleg vergleichen." else "Bitte prüfen: ${unsure.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (unsure.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
+                else -> {
+                    Text("Aus dem Beleg gelesen", style = MaterialTheme.typography.titleSmall)
+                    suggestion.fields.forEach { f ->
+                        Row {
+                            Text(f.label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (f.sure) f.value else "${f.value} (unsicher)",
+                                Modifier.weight(0.6f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (f.sure) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (suggestion.fields.isNotEmpty() && !suggestion.applied) {
+                    TextButton(onClick = onDismiss) { Text("Verwerfen") }
+                    TextButton(onClick = onApply) { Text("Übernehmen") }
+                } else {
+                    TextButton(onClick = onDismiss) { Text("OK") }
+                }
             }
         }
     }

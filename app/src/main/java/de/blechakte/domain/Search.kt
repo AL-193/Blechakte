@@ -41,6 +41,6 @@ object Search {
 
     private fun haystack(e: LedgerEntry): String = listOf(
         e.title, e.note, e.fuelCard, e.categoryLabel, e.lineItemsText,
-        e.attachmentNames.joinToString(" "), Formats.centsPlain(e.amountCents),
+        e.attachmentNames.joinToString(" "), e.attachmentText, Formats.centsPlain(e.amountCents),
     ).joinToString(" ").lowercase()
 }

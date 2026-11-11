@@ -7,6 +7,9 @@ import de.blechakte.data.db.BlechakteDatabase
 import de.blechakte.data.export.ExportService
 import de.blechakte.data.files.AttachmentStore
 import de.blechakte.data.location.LocationService
+import de.blechakte.data.ocr.MlKitTextRecognizer
+import de.blechakte.data.ocr.OcrBackfillWorker
+import de.blechakte.data.ocr.TextRecognizer
 import de.blechakte.data.reminders.ReminderNotifier
 import de.blechakte.data.reminders.ReminderWorker
 
@@ -22,8 +25,9 @@ class BlechakteApp : Application() {
         // WorkManager), startet die App trotzdem; geprüft wird dann nur beim Öffnen.
         try {
             ReminderWorker.schedule(this)
+            OcrBackfillWorker.schedule(this)
         } catch (e: IllegalStateException) {
-            Log.w("Blechakte", "Hintergrundprüfung der Termine nicht eingerichtet", e)
+            Log.w("Blechakte", "Hintergrundarbeiten nicht eingerichtet", e)
         }
     }
 }
@@ -35,4 +39,7 @@ class AppContainer(app: Application) {
     val exportService = ExportService(app, database, repository, attachmentStore)
     val locationService = LocationService(app)
     val reminderNotifier = ReminderNotifier(app, repository)
+
+    /** Texterkennung für Belege; in Tests durch eine Attrappe ersetzbar. */
+    var textRecognizer: TextRecognizer = MlKitTextRecognizer(app)
 }

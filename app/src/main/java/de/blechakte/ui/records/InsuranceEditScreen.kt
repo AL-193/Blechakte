@@ -16,6 +16,10 @@ import androidx.navigation.toRoute
 import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.InsuranceEntity
 import de.blechakte.data.files.AttachmentStore
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.domain.ocr.InsuranceDocument
+import de.blechakte.domain.ocr.InsuranceParser
+import de.blechakte.ui.entries.OcrSuggestion
 import de.blechakte.domain.Coverage
 import de.blechakte.domain.Formats
 import de.blechakte.domain.PaymentInterval
@@ -58,6 +62,7 @@ data class InsuranceForm(
 class InsuranceEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
+    recognizer: TextRecognizer,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<InsuranceEditRoute>()
@@ -68,7 +73,10 @@ class InsuranceEditViewModel(
         private set
     var knownInsurers by mutableStateOf<List<String>>(emptyList())
         private set
-    val attachments = AttachmentDraft(store, viewModelScope)
+    val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
+        val doc = InsuranceParser.parse(rows)
+        attachments.suggestion = OcrSuggestion(doc.fields()) { apply(doc) }
+    }
 
     init {
         viewModelScope.launch {
@@ -107,6 +115,22 @@ class InsuranceEditViewModel(
         remindCancellation = remind,
         note = note,
     )
+
+    private fun apply(d: InsuranceDocument) = update {
+        copy(
+            insurer = d.insurer ?: insurer,
+            contractNumber = d.contractNumber ?: contractNumber,
+            coverage = d.coverage ?: coverage,
+            sfLiability = d.sfLiability ?: sfLiability,
+            sfComprehensive = d.sfComprehensive ?: sfComprehensive,
+            deductiblePartial = d.deductiblePartialCents?.let(Formats::centsPlain) ?: deductiblePartial,
+            deductibleFull = d.deductibleFullCents?.let(Formats::centsPlain) ?: deductibleFull,
+            periodStart = d.periodStart ?: periodStart,
+            periodEnd = d.periodEnd ?: periodEnd,
+            interval = d.interval ?: interval,
+            premium = d.premiumCents?.let(Formats::centsPlain) ?: premium,
+        )
+    }
 
     fun update(change: InsuranceForm.() -> InsuranceForm) {
         form = form.change()
@@ -154,7 +178,7 @@ class InsuranceEditViewModel(
 
 @Composable
 fun InsuranceEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
-    val vm = appViewModel { c, h -> InsuranceEditViewModel(c.repository, c.attachmentStore, h) }
+    val vm = appViewModel { c, h -> InsuranceEditViewModel(c.repository, c.attachmentStore, c.textRecognizer, h) }
     val f = vm.form
 
     EditScaffold(
@@ -166,6 +190,8 @@ fun InsuranceEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) 
         deleteTitle = "Versicherung löschen?",
         deleteText = "Der Eintrag, seine Belege und der Termin zur Kündigungsfrist werden gelöscht.",
     ) {
+        AttachmentSection(vm.attachments, onOpenAttachment)
+        SectionTitle("Vertrag")
         TextInput(f.insurer, { vm.update { copy(insurer = it) } }, "Versicherer")
         Suggestions(f.insurer, vm.knownInsurers) { vm.update { copy(insurer = it) } }
         TextInput(f.contractNumber, { vm.update { copy(contractNumber = it) } }, "Vertragsnummer")
@@ -205,7 +231,6 @@ fun InsuranceEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) 
         SectionTitle("Notiz")
         TextInput(f.note, { vm.update { copy(note = it) } }, "Notiz", singleLine = false)
 
-        AttachmentSection(vm.attachments, onOpenAttachment)
         Text(" ")
     }
 }

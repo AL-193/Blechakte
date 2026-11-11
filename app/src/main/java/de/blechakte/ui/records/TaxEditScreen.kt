@@ -17,6 +17,10 @@ import androidx.navigation.toRoute
 import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.VehicleTaxEntity
 import de.blechakte.data.files.AttachmentStore
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.domain.ocr.TaxNotice
+import de.blechakte.domain.ocr.TaxNoticeParser
+import de.blechakte.ui.entries.OcrSuggestion
 import de.blechakte.domain.Formats
 import de.blechakte.ui.TaxEditRoute
 import de.blechakte.ui.common.DateInput
@@ -46,6 +50,7 @@ data class TaxForm(
 class TaxEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
+    recognizer: TextRecognizer,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<TaxEditRoute>()
@@ -54,7 +59,10 @@ class TaxEditViewModel(
 
     var form by mutableStateOf(TaxForm())
         private set
-    val attachments = AttachmentDraft(store, viewModelScope)
+    val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
+        val notice = TaxNoticeParser.parse(rows)
+        attachments.suggestion = OcrSuggestion(notice.fields()) { apply(notice) }
+    }
 
     init {
         viewModelScope.launch {
@@ -83,6 +91,16 @@ class TaxEditViewModel(
                 }
             }
         }
+    }
+
+    private fun apply(n: TaxNotice) = update {
+        copy(
+            periodStart = n.periodStart ?: periodStart,
+            periodEnd = n.periodEnd ?: periodEnd,
+            amount = n.amountCents?.let(Formats::centsPlain) ?: amount,
+            noticeDate = n.noticeDate ?: noticeDate,
+            reference = n.reference ?: reference,
+        )
     }
 
     fun update(change: TaxForm.() -> TaxForm) {
@@ -125,7 +143,7 @@ class TaxEditViewModel(
 
 @Composable
 fun TaxEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
-    val vm = appViewModel { c, h -> TaxEditViewModel(c.repository, c.attachmentStore, h) }
+    val vm = appViewModel { c, h -> TaxEditViewModel(c.repository, c.attachmentStore, c.textRecognizer, h) }
     val f = vm.form
 
     EditScaffold(
@@ -136,6 +154,8 @@ fun TaxEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
         onDelete = if (vm.isNew) null else ({ vm.delete(onBack) }),
         deleteTitle = "Kfz-Steuer löschen?",
     ) {
+        AttachmentSection(vm.attachments, onOpenAttachment)
+        SectionTitle("Bescheid")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DateInput(f.periodStart, { d -> d?.let { vm.update { copy(periodStart = it) } } }, "Beginn", Modifier.weight(1f))
             DateInput(f.periodEnd, { d -> d?.let { vm.update { copy(periodEnd = it) } } }, "Ende", Modifier.weight(1f))
@@ -151,7 +171,6 @@ fun TaxEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
         SectionTitle("Notiz")
         TextInput(f.note, { vm.update { copy(note = it) } }, "Notiz", singleLine = false)
 
-        AttachmentSection(vm.attachments, onOpenAttachment)
         Text(" ")
     }
 }

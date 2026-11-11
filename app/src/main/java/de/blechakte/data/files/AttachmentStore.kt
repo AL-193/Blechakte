@@ -28,6 +28,8 @@ class AttachmentStore(private val context: Context) {
         val mimeType: String,
         val sizeBytes: Long,
         val sha256: String,
+        /** Per Texterkennung gelesener Text; null = (noch) nicht gelesen. */
+        val ocrText: String? = null,
     )
 
     /** Kopiert eine vom Nutzer gewählte Datei (Bild oder PDF) in den Zwischenspeicher. */
@@ -39,6 +41,12 @@ class AttachmentStore(private val context: Context) {
         } ?: "Beleg.${extensionFor(mime)}"
         val input = resolver.openInputStream(uri) ?: error("Datei konnte nicht geöffnet werden")
         input.use { copyToStaging(it, name, mime) }
+    }
+
+    /** Übernimmt eine Seite aus dem Dokumentenscanner (JPEG-Datei im Cache der App). */
+    suspend fun stageScan(uri: Uri, displayName: String): Staged = withContext(Dispatchers.IO) {
+        val input = context.contentResolver.openInputStream(uri) ?: error("Scan konnte nicht geöffnet werden")
+        input.use { copyToStaging(it, displayName, "image/jpeg") }
     }
 
     /** Liefert Datei und content://-Uri für ein neues Kamerafoto. */

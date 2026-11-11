@@ -143,6 +143,13 @@ interface AttachmentDao {
     @Insert
     suspend fun insert(attachment: AttachmentEntity)
 
+    /** Belege, die noch nie durch die Texterkennung gelaufen sind (aus Versionen vor 0.3). */
+    @Query("SELECT * FROM attachment WHERE deletedAt IS NULL AND ocrText IS NULL ORDER BY createdAt")
+    suspend fun withoutOcrText(): List<AttachmentEntity>
+
+    @Query("UPDATE attachment SET ocrText = :text, updatedAt = :now WHERE id = :id")
+    suspend fun setOcrText(id: String, text: String, now: Long)
+
     @Query("UPDATE attachment SET deletedAt = :now, updatedAt = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
 }

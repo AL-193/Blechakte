@@ -1,6 +1,10 @@
 package de.blechakte.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -18,7 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import de.blechakte.BlechakteApp
 import de.blechakte.MainActivity
+import de.blechakte.data.ocr.TextRecognizer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,11 +32,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayInputStream
 import java.io.File
 
 /**
  * Klickt sich durch die echte App (Robolectric, ohne Gerät): Fahrzeug anlegen, zwei Tankungen
- * (eine per Tankkarte ausgeschlossen), eine Rechnung, Statistik, Suche, Export.
+ * (eine aus einem Beleg vorgeschlagen, eine per Tankkarte ausgeschlossen), eine Rechnung, Statistik, Suche, Export.
  * Screenshots landen in app/build/screenshots/.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -113,15 +120,35 @@ class AppFlowTest {
         click("Speichern")
         waitFor("Noch keine Einträge", substring = true)
 
-        // Erste Tankung: Gesamt wird aus Menge × Preis berechnet
+        // Erste Tankung aus einem Beleg: Texterkennung (hier eine Attrappe) schlägt die Werte vor.
+        val app = rule.activity.application as BlechakteApp
+        app.container.textRecognizer = object : TextRecognizer {
+            override suspend fun recognize(file: File, mimeType: String) = listOf(
+                "Aral Tankstelle", "Hauptstr. 12", "30159 Hannover", "Super Diesel 40,00 l", "1,500 EUR/l", "Gesamtbetrag 60,00 EUR", "girocard",
+            )
+        }
         click("Tanken")
         waitFor("km-Stand")
-        type("km-Stand", "10000")
-        type("Menge", "40")
-        type("Preis", "1,50")
-        field("Gesamt").assertExists()
+        val receipt = Uri.parse("content://belege/tankbeleg.jpg")
+        shadowOf(app.contentResolver).registerInputStream(receipt, ByteArrayInputStream(byteArrayOf(1, 2, 3)))
+        click("Bild oder PDF", substring = true)
+        val request = shadowOf(rule.activity).nextStartedActivityForResult
+        rule.runOnUiThread {
+            shadowOf(rule.activity).receiveResult(
+                request.intent, Activity.RESULT_OK,
+                Intent().apply { clipData = ClipData.newRawUri("Beleg", receipt) },
+            )
+        }
+        waitFor("Aus dem Beleg gelesen")
+        screenshot("03a_beleg_gelesen")
+        click("Übernehmen")
+        waitFor("Werte aus dem Beleg übernommen")
+        rule.onNode(hasSetTextAction() and hasText("Menge") and hasText("40,00")).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("Preis") and hasText("1,500")).assertExists()
         rule.onNode(hasSetTextAction() and hasText("60,00")).assertExists()
-        type("Name, z. B. Aral", "Aral")
+        rule.onNode(hasSetTextAction() and hasText("Hauptstr. 12, 30159 Hannover")).assertExists()
+        rule.onNode(hasSetTextAction() and hasText("Name, z. B. Aral") and hasText("Aral")).assertExists()
+        type("km-Stand", "10000")
         screenshot("03_tankung")
         click("Speichern")
         waitForTimeline()

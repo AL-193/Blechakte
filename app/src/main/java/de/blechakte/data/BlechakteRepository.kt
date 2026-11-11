@@ -89,12 +89,16 @@ class BlechakteRepository(
         fixedAndAccidents,
     ) { fuel, costs, items, attachments, (insurance, taxes, accidents) ->
         val attachmentNames = attachments.groupBy({ it.ownerId }, { it.displayName })
+        val attachmentText = attachments.filter { !it.ocrText.isNullOrBlank() }
+            .groupBy({ it.ownerId }, { it.ocrText.orEmpty() }).mapValues { it.value.joinToString("\n") }
         val itemsByEntry = items.groupBy { it.costEntryId }
-        fuel.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
+        val entries = fuel.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
             costs.map { it.toLedger(itemsByEntry[it.id].orEmpty(), attachmentNames[it.id].orEmpty()) } +
             insurance.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
             taxes.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
             accidents.flatMap { it.toLedger(attachmentNames[it.id].orEmpty()) }
+        // Erstattungen teilen sich die ID mit ihrem Unfall nicht; der Belegtext hängt am Eintrag mit der Besitzer-ID.
+        entries.map { e -> attachmentText[e.id]?.let { e.copy(attachmentText = it) } ?: e }
     }
 
     fun ledger(vehicleId: String): Flow<List<LedgerEntry>> =
@@ -294,6 +298,11 @@ class BlechakteRepository(
 
     fun fileOf(attachment: AttachmentEntity): File = store.file(attachment.fileName)
 
+    suspend fun attachmentsWithoutOcrText(): List<AttachmentEntity> = attachmentDao.withoutOcrText()
+
+    suspend fun setOcrText(attachmentId: String, text: String) =
+        attachmentDao.setOcrText(attachmentId, text, System.currentTimeMillis())
+
     private suspend fun saveWithAttachments(
         ownerType: OwnerType,
         ownerId: String,
@@ -314,6 +323,7 @@ class BlechakteRepository(
                 mimeType = staged.mimeType,
                 sizeBytes = staged.sizeBytes,
                 sha256 = staged.sha256,
+                ocrText = staged.ocrText,
                 createdAt = now,
             )
         }

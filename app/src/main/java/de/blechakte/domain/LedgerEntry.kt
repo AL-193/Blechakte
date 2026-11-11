@@ -35,6 +35,8 @@ data class LedgerEntry(
     /** Rechnungspositionen (Kosten) als Text, für Suche und CSV. */
     val lineItemsText: String = "",
     val attachmentNames: List<String> = emptyList(),
+    /** Per Texterkennung gelesener Text aller Belege des Eintrags, nur für die Suche. */
+    val attachmentText: String = "",
     /** Zugehöriger Unfall: bei zugeordneten Kosten, Erstattungen und dem Unfall selbst. */
     val accidentId: String? = null,
 ) {
