@@ -1,5 +1,6 @@
 package de.blechakte.ui
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,6 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -72,6 +74,12 @@ class AppFlowTest {
         }
     }
 
+    /** Öffnet in der Zeitleiste das Menü „Weitere Einträge“ und wählt einen Punkt. */
+    private fun more(item: String) {
+        rule.onNodeWithContentDescription("Weitere Einträge").performClick()
+        rule.onNode(hasText(item) and hasClickAction()).performClick()
+    }
+
     private fun switch(label: String) {
         rule.onNode(isToggleable() and hasText(label)).scrollIfNeeded().performClick()
     }
@@ -88,6 +96,9 @@ class AppFlowTest {
 
     @Test
     fun kompletterAblauf() {
+        // Ab Android 13 nötig, damit der Termine-Tab ohne Hinweis „Benachrichtigungen sind aus“ erscheint.
+        shadowOf(rule.activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
         waitFor("Noch kein Fahrzeug")
         screenshot("01_start")
 
@@ -144,7 +155,7 @@ class AppFlowTest {
         click("Speichern")
         waitForTimeline()
         waitFor("ATU", substring = true)
-        screenshot("06_zeitleiste")
+        screenshot("06a_zeitleiste_m1")
 
         // Nächste Tankung: Zahlart, zuletzt genutzte Karte und Ausschluss sind vorbelegt.
         click("Tanken")
@@ -160,9 +171,74 @@ class AppFlowTest {
         // Verbrauch: 48 l auf 800 km = 6,0 l/100 km
         rule.onNodeWithText("6,0 l/100 km", substring = true).assertExists()
 
+        // --- Meilenstein 2 ---
+
+        // Versicherung (Zeitraum ist mit dem laufenden Jahr vorbelegt)
+        more("Versicherung")
+        waitFor("Versicherer")
+        type("Versicherer", "HUK")
+        choose("Deckung", "Vollkasko")
+        type("SF Haftpflicht", "SF 12")
+        type("Beitrag für den Zeitraum", "600")
+        screenshot("11_versicherung")
+        click("Speichern")
+        waitForTimeline()
+        waitFor("HUK")
+
+        // Kfz-Steuer
+        more("Kfz-Steuer")
+        waitFor("Kassenzeichen")
+        type("Betrag für den Zeitraum", "284")
+        click("Speichern")
+        waitForTimeline()
+        waitFor("284,00 €")
+
+        // Unfall mit Erstattung, danach eine Rechnung aus dem Unfall heraus zuordnen
+        more("Unfall")
+        waitFor("Unfallort")
+        type("Unfallort", "A2 bei Lehrte")
+        type("Erstattet", "2200")
+        click("Speichern")
+        waitForTimeline()
+        click("A2 bei Lehrte")
+        click("Rechnung hinzufügen", substring = true)
+        waitFor("Gehört zu Unfall")
+        rule.onNode(hasText("Gehört zu Unfall") and hasText("A2 bei Lehrte", substring = true)).assertExists()
+        type("Anbieter / Werkstatt / Shop", "Karosserie Meier")
+        type("Gesamt (brutto)", "2500")
+        click("Speichern")
+        waitFor("Eigenanteil")
+        // 2.500 € Rechnung − 2.200 € Erstattung
+        waitFor("300,00 €")
+        rule.onNodeWithText("Eigenanteil").scrollIfNeeded()
+        screenshot("12_unfall")
+        rule.onNodeWithContentDescription("Zurück").performClick()
+        waitForTimeline()
+        waitFor("Karosserie Meier")
+        waitFor("-2.200,00 €")
+        screenshot("06_zeitleiste")
+
+        // Termine: die Versicherung hat den Termin zur Kündigungsfrist angelegt
+        click("Termine")
+        waitFor("Kündigungsfrist Versicherung HUK")
+        click("Termin")
+        waitFor("Fällig bei km-Stand")
+        rule.onNode(hasSetTextAction() and hasText("Titel") and hasText("HU/AU")).assertExists()
+        type("Fällig bei km-Stand", "12000")
+        click("Speichern")
+        // Letzter km-Stand 10.800 → noch 1.200 km
+        waitFor("in 1.200 km (bei 12.000 km)", substring = true)
+        screenshot("13_termine")
+        // Abhaken: die HU wiederholt sich alle 24 Monate, also entsteht ein Folgetermin
+        rule.onNodeWithContentDescription("Erledigt: HU/AU").performClick()
+        waitFor("Erledigt")
+        rule.onNodeWithContentDescription("Wieder öffnen: HU/AU").assertExists()
+        rule.onNodeWithContentDescription("Erledigt: HU/AU").assertExists()
+
         rule.onNodeWithText("Statistik").performClick()
         waitFor("Verbrauch")
         rule.onAllNodesWithText("6,0 l/100 km").fetchSemanticsNodes().isNotEmpty().let { check(it) { "Verbrauch fehlt" } }
+        check(rule.onAllNodesWithText("Versicherung & Steuer").fetchSemanticsNodes().isNotEmpty()) { "Gruppe Fixkosten fehlt" }
         screenshot("07_statistik")
 
         // Suche

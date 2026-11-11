@@ -40,6 +40,10 @@ import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.VehicleEntity
 import de.blechakte.domain.Formats
 import de.blechakte.domain.LedgerEntry
+import de.blechakte.domain.ReminderLogic
+import de.blechakte.domain.ReminderState
+import de.blechakte.ui.reminders.color
+import de.blechakte.ui.reminders.state
 import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,16 +55,31 @@ data class VehicleSummary(
     val vehicle: VehicleEntity,
     val lastOdometerKm: Int?,
     val costsThisYearCents: Long,
+    /** Dringendster Termin, der bald fällig oder überfällig ist. */
+    val dueReminder: String? = null,
+    val dueReminderState: ReminderState = ReminderState.UPCOMING,
 )
 
 class VehicleListViewModel(repository: BlechakteRepository) : ViewModel() {
-    val vehicles: StateFlow<List<VehicleSummary>?> = combine(repository.vehicles(), repository.ledger) { vehicles, ledger ->
-        val year = LocalDate.now().year
+    val vehicles: StateFlow<List<VehicleSummary>?> = combine(
+        repository.vehicles(),
+        repository.ledger,
+        repository.reminders,
+    ) { vehicles, ledger, reminders ->
+        val today = LocalDate.now()
+        val year = today.year
         val byVehicle = ledger.groupBy { it.vehicleId }
+        val openReminders = reminders.filter { it.doneAt == null }.groupBy { it.vehicleId }
         vehicles.map { v ->
             val entries = byVehicle[v.id].orEmpty()
+            val km = (entries.mapNotNull { it.odometerKm } + listOfNotNull(v.purchaseOdometerKm)).maxOrNull()
+            val due = openReminders[v.id].orEmpty()
+                .filter { it.state(today, km) != ReminderState.UPCOMING }
+                .minByOrNull { ReminderLogic.urgency(it.dueDate, it.dueOdometerKm, today, km) }
             VehicleSummary(
                 vehicle = v,
+                dueReminder = due?.let { "${it.title}: ${ReminderLogic.dueText(it.dueDate, it.dueOdometerKm, today, km)}" },
+                dueReminderState = due?.state(today, km) ?: ReminderState.UPCOMING,
                 lastOdometerKm = entries.mapNotNull { it.odometerKm }.maxOrNull(),
                 costsThisYearCents = entries.filter { it.date.year == year && it.countsAsCost(false) }
                     .sumOf(LedgerEntry::amountCents),
@@ -125,6 +144,9 @@ private fun VehicleCard(summary: VehicleSummary, onClick: () -> Unit) {
                     "${Formats.euro(summary.costsThisYearCents)} in ${LocalDate.now().year}",
                 ).joinToString(" · ")
                 Text(stats, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                summary.dueReminder?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = summary.dueReminderState.color())
+                }
             }
         }
     }

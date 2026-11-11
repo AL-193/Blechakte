@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EvStation
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Receipt
@@ -39,16 +40,25 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import de.blechakte.data.db.ReminderEntity
+import de.blechakte.data.reminders.ReminderNotifier
+import de.blechakte.domain.ReminderLogic
+import de.blechakte.ui.reminders.RemindersTab
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -81,16 +91,51 @@ data class VehicleDetailState(
     val vehicle: VehicleEntity?,
     val entries: List<LedgerEntry>,
     val consumptionByEntry: Map<String, Double>,
+    val reminders: List<ReminderEntity>,
+    /** Höchster bekannter km-Stand, für Termine nach Laufleistung. */
+    val currentKm: Int?,
 )
 
-class VehicleDetailViewModel(repository: BlechakteRepository, handle: SavedStateHandle) : ViewModel() {
-    val vehicleId = handle.toRoute<VehicleDetailRoute>().vehicleId
+class VehicleDetailViewModel(
+    private val repository: BlechakteRepository,
+    private val notifier: ReminderNotifier,
+    handle: SavedStateHandle,
+) : ViewModel() {
+    private val route = handle.toRoute<VehicleDetailRoute>()
+    val vehicleId = route.vehicleId
+    val initialTab = route.tab
+
+    var message by mutableStateOf<String?>(null)
+
+    fun canNotify() = notifier.canNotify()
+
+    fun checkReminders() {
+        viewModelScope.launch { notifier.check() }
+    }
+
+    fun completeReminder(id: String) {
+        viewModelScope.launch {
+            val next = repository.completeReminder(id)
+            notifier.cancel(id)
+            message = when {
+                next == null -> "Termin erledigt"
+                else -> "Erledigt. Nächster Termin: " + ReminderLogic.dueText(next.dueDate, next.dueOdometerKm, LocalDate.now(), null)
+            }
+        }
+    }
+
+    fun reopenReminder(id: String) {
+        viewModelScope.launch { repository.reopenReminder(id) }
+    }
 
     val state: StateFlow<VehicleDetailState?> = combine(
         repository.vehicle(vehicleId),
         repository.ledger(vehicleId),
-    ) { vehicle, entries ->
+        repository.reminders(vehicleId),
+    ) { vehicle, entries, reminders ->
         VehicleDetailState(
+            reminders = reminders,
+            currentKm = (entries.mapNotNull { it.odometerKm } + listOfNotNull(vehicle?.purchaseOdometerKm)).maxOrNull(),
             vehicle = vehicle,
             entries = entries.sortedWith(compareByDescending<LedgerEntry> { it.date }.thenByDescending { it.odometerKm ?: 0 }),
             consumptionByEntry = Statistics.consumptionByEntry(entries),
@@ -108,13 +153,22 @@ fun VehicleDetailScreen(
     onAddInsurance: (String) -> Unit,
     onAddTax: (String) -> Unit,
     onAddAccident: (String) -> Unit,
+    onAddReminder: (String) -> Unit,
+    onOpenReminder: (vehicleId: String, reminderId: String) -> Unit,
     onOpenEntry: (LedgerEntry) -> Unit,
     onSearch: (String) -> Unit,
 ) {
-    val vm = appViewModel { c, h -> VehicleDetailViewModel(c.repository, h) }
+    val vm = appViewModel { c, h -> VehicleDetailViewModel(c.repository, c.reminderNotifier, h) }
     val state by vm.state.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(vm.initialTab) }
     val vehicle = state?.vehicle
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm.message) {
+        vm.message?.let {
+            vm.message = null
+            snackbar.showSnackbar(it)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -136,11 +190,20 @@ fun VehicleDetailScreen(
                 )
                 PrimaryTabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Einträge") })
-                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Statistik") })
+                    Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Termine") })
+                    Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Statistik") })
                 }
             }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
+            if (tab == 1) {
+                ExtendedFloatingActionButton(
+                    onClick = { onAddReminder(vm.vehicleId) },
+                    icon = { Icon(Icons.Default.Event, null) },
+                    text = { Text("Termin") },
+                )
+            }
             if (tab == 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Seltenere Einträge hinter „Mehr“, damit Tanken und Kosten mit einem Tipp erreichbar bleiben.
@@ -183,6 +246,15 @@ fun VehicleDetailScreen(
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> EntryList(s, onOpenEntry)
+                1 -> RemindersTab(
+                    reminders = s.reminders,
+                    currentKm = s.currentKm,
+                    canNotify = vm::canNotify,
+                    onNotificationsEnabled = vm::checkReminders,
+                    onOpen = { onOpenReminder(vm.vehicleId, it) },
+                    onComplete = vm::completeReminder,
+                    onReopen = vm::reopenReminder,
+                )
                 else -> StatsTab(s.entries, s.vehicle)
             }
         }

@@ -1,6 +1,7 @@
 package de.blechakte.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -12,6 +13,7 @@ import de.blechakte.ui.export.ExportScreen
 import de.blechakte.ui.records.AccidentEditScreen
 import de.blechakte.ui.records.InsuranceEditScreen
 import de.blechakte.ui.records.TaxEditScreen
+import de.blechakte.ui.reminders.ReminderEditScreen
 import de.blechakte.ui.search.SearchScreen
 import de.blechakte.ui.vehicles.VehicleDetailScreen
 import de.blechakte.ui.vehicles.VehicleEditScreen
@@ -20,7 +22,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable object VehicleListRoute
 @Serializable data class VehicleEditRoute(val vehicleId: String? = null)
-@Serializable data class VehicleDetailRoute(val vehicleId: String)
+/** @param tab 0 = Einträge, 1 = Termine, 2 = Statistik */
+@Serializable data class VehicleDetailRoute(val vehicleId: String, val tab: Int = 0)
+@Serializable data class ReminderEditRoute(val vehicleId: String, val reminderId: String? = null)
 @Serializable data class FuelEditRoute(val vehicleId: String, val entryId: String? = null)
 @Serializable data class CostEditRoute(val vehicleId: String, val entryId: String? = null, val accidentId: String? = null)
 @Serializable data class AccidentEditRoute(val vehicleId: String, val entryId: String? = null)
@@ -30,9 +34,18 @@ import kotlinx.serialization.Serializable
 @Serializable data class SearchRoute(val vehicleId: String? = null)
 @Serializable object ExportRoute
 
+/**
+ * @param openVehicleId Fahrzeug, dessen Termine geöffnet werden sollen (aus einer Benachrichtigung).
+ */
 @Composable
-fun BlechakteNavHost() {
+fun BlechakteNavHost(openVehicleId: String? = null, onOpened: () -> Unit = {}) {
     val nav = rememberNavController()
+    LaunchedEffect(openVehicleId) {
+        if (openVehicleId != null) {
+            nav.navigate(VehicleDetailRoute(openVehicleId, tab = 1)) { launchSingleTop = true }
+            onOpened()
+        }
+    }
     val back: () -> Unit = { nav.popBackStack() }
     val openEntry: (de.blechakte.domain.LedgerEntry) -> Unit = { e ->
         when (e.kind) {
@@ -75,6 +88,8 @@ fun BlechakteNavHost() {
                 onAddInsurance = { nav.navigate(InsuranceEditRoute(it)) },
                 onAddTax = { nav.navigate(TaxEditRoute(it)) },
                 onAddAccident = { nav.navigate(AccidentEditRoute(it)) },
+                onAddReminder = { nav.navigate(ReminderEditRoute(it)) },
+                onOpenReminder = { vehicleId, reminderId -> nav.navigate(ReminderEditRoute(vehicleId, reminderId)) },
                 onOpenEntry = openEntry,
                 onSearch = { nav.navigate(SearchRoute(it)) },
             )
@@ -99,6 +114,7 @@ fun BlechakteNavHost() {
                 onOpenCost = { vehicleId, costId -> nav.navigate(CostEditRoute(vehicleId, costId)) },
             )
         }
+        composable<ReminderEditRoute> { ReminderEditScreen(onBack = back) }
         composable<AttachmentRoute> { AttachmentViewerScreen(onBack = back) }
         composable<SearchRoute> { SearchScreen(onBack = back, onOpenEntry = openEntry) }
         composable<ExportRoute> { ExportScreen(onBack = back) }

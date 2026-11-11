@@ -170,17 +170,18 @@ fun InsuranceEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) 
         Suggestions(f.insurer, vm.knownInsurers) { vm.update { copy(insurer = it) } }
         TextInput(f.contractNumber, { vm.update { copy(contractNumber = it) } }, "Vertragsnummer")
         Dropdown(f.coverage, Coverage.entries, "Deckung", { it.label }, { vm.update { copy(coverage = it) } })
+        SectionTitle("Schadenfreiheitsklasse (SF) und Selbstbeteiligung (SB)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextInput(f.sfLiability, { vm.update { copy(sfLiability = it) } }, "SF-Klasse Haftpflicht", Modifier.weight(1f))
+            TextInput(f.sfLiability, { vm.update { copy(sfLiability = it) } }, "SF Haftpflicht", Modifier.weight(1f))
             if (f.coverage == Coverage.COMPREHENSIVE) {
-                TextInput(f.sfComprehensive, { vm.update { copy(sfComprehensive = it) } }, "SF-Klasse Vollkasko", Modifier.weight(1f))
+                TextInput(f.sfComprehensive, { vm.update { copy(sfComprehensive = it) } }, "SF Vollkasko", Modifier.weight(1f))
             }
         }
         if (f.coverage != Coverage.LIABILITY) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberInput(f.deductiblePartial, { vm.update { copy(deductiblePartial = it) } }, "Selbstbeteiligung TK", Modifier.weight(1f), suffix = "€")
+                NumberInput(f.deductiblePartial, { vm.update { copy(deductiblePartial = it) } }, "SB Teilkasko", Modifier.weight(1f), suffix = "€")
                 if (f.coverage == Coverage.COMPREHENSIVE) {
-                    NumberInput(f.deductibleFull, { vm.update { copy(deductibleFull = it) } }, "Selbstbeteiligung VK", Modifier.weight(1f), suffix = "€")
+                    NumberInput(f.deductibleFull, { vm.update { copy(deductibleFull = it) } }, "SB Vollkasko", Modifier.weight(1f), suffix = "€")
                 }
             }
         }
