@@ -2,7 +2,7 @@
 
 Das Backup der App ist eine feste, versionierte Schnittstelle. Die App liest es bei der Wiederherstellung, der selbst gehostete Server (M5) muss es ebenfalls importieren können: So lässt sich jederzeit von „nur lokal“ auf „mit Server“ umsteigen, ohne Daten zu verlieren.
 
-Stand: Format 1, Datenbankversion 1. Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
+Stand: Format 1, Datenbankversion 2 (seit App-Version 0.2.0; Version 0.1 schrieb Datenbankversion 1). Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
 
 ## Datei
 
@@ -28,9 +28,9 @@ Weitere Einträge werden beim Import ignoriert. Einträge unter `attachments/` d
 ```json
 {
   "format": 1,
-  "databaseVersion": 1,
-  "createdAt": "2026-11-10T20:58:12.345Z",
-  "appVersion": "0.1.0"
+  "databaseVersion": 2,
+  "createdAt": "2026-11-11T20:58:12.345Z",
+  "appVersion": "0.2.0"
 }
 ```
 
@@ -43,7 +43,20 @@ Weitere Einträge werden beim Import ignoriert. Einträge unter `attachments/` d
 
 ## Datenbank
 
-SQLite, erzeugt von Room. Tabellen (Version 1): `vehicle`, `fuel_entry`, `cost_entry`, `cost_line_item`, `attachment`. Die Room-interne Tabelle `room_master_table` wird beim Import ignoriert.
+SQLite, erzeugt von Room. Die Room-interne Tabelle `room_master_table` wird beim Import ignoriert.
+
+| Datenbankversion | App-Version | Tabellen |
+| --- | --- | --- |
+| 1 | 0.1 | `vehicle`, `fuel_entry`, `cost_entry`, `cost_line_item`, `attachment` |
+| 2 | 0.2 | zusätzlich `insurance`, `vehicle_tax`, `accident`, `reminder`; neue Spalte `cost_entry.accidentId` (UUID des zugeordneten Unfalls oder NULL) |
+
+Hinweise zu Version 2:
+
+- `insurance.premiumCents` und `vehicle_tax.amountCents` gelten für den gesamten Zeitraum `periodStart` bis `periodEnd`; die Verteilung auf Monate geschieht erst in der Auswertung.
+- Eine Erstattung steht am Unfall (`accident.reimbursedCents`, `reimbursedOn`) und ist kein eigener Datensatz.
+- `attachment.ownerType` kennt zusätzlich `INSURANCE`, `TAX` und `ACCIDENT`.
+- `reminder.doneAt` (Zeitstempel) markiert erledigte Termine; `reminder.sourceId` verweist auf den Eintrag, aus dem ein Termin automatisch entstand (Kündigungsfrist einer Versicherung).
+- `reminder.notifiedStage` merkt sich nur, ob dieses Gerät schon benachrichtigt hat. Ein Server-Import kann den Wert übernehmen oder auf 0 setzen; für den Sync ist er ohne Bedeutung.
 
 | Datentyp | Speicherung |
 | --- | --- |
@@ -89,7 +102,7 @@ Ein falsches Passwort zeigt sich daran, dass schon der erste Block die GCM-Prüf
 
 ## Versionierung
 
-- Die App liest Backups mit `format` = 1 und einer `databaseVersion` bis zu ihrer eigenen; neuere lehnt sie mit einem Hinweis auf ein App-Update ab.
+- Die App liest Backups mit `format` = 1 und einer `databaseVersion` bis zu ihrer eigenen; neuere lehnt sie mit einem Hinweis auf ein App-Update ab. Ältere Datenbanken werden beim ersten Öffnen nach der Wiederherstellung migriert (`MigrationTest` prüft das für Version 1).
 - Ändert sich das Datenbankschema, steigt `databaseVersion`, und es gibt eine Room-Migration. Das Format des Containers bleibt dabei gleich.
 - `format` steigt nur bei einer inkompatiblen Änderung des Containers. Alte Formate müssen weiterhin gelesen werden können.
 

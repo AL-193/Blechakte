@@ -1,6 +1,6 @@
 # Blechakte – Konzept
 
-Stand: 2026-11-10
+Stand: 2026-11-11 (Meilensteine 1 und 2 umgesetzt)
 
 Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
 
@@ -63,12 +63,12 @@ Jeder Eintrag gehört zu genau einem Fahrzeug und kann beliebig viele Belege tra
 | --- | --- |
 | Vehicle | Spitzname, Kennzeichen, FIN, Hersteller, Modell, Baujahr, Erstzulassung, Kraftstoff (Benzin, Diesel, Strom, Plug-in-Hybrid, Hybrid), Tankvolumen l, Akku kWh, km-Stand bei Kauf, Kaufdatum, Kaufpreis €, Foto |
 | FuelEntry | Datum/Uhrzeit, km-Stand, Strecke km, Kraftstoffart, Menge (l oder kWh), Preis je Einheit €, Gesamt €, voll getankt ja/nein, Tankstelle (Name, Adresse, Koordinaten, Tankerkönig-ID), Zahlart (Bar, EC, Kreditkarte, Tankkarte), Tankkarte (z. B. UTA, DKV), aus Kostenrechnung ausschließen ja/nein, Notiz |
-| CostEntry | Datum, km-Stand, Kategorie (Service, Reparatur, Teile, Reifen, Pflege, Parken, Maut, Zubehör, Sonstiges), Anbieter/Werkstatt, Ausführung (DIY oder Werkstatt), Gesamt €, MwSt., Notiz |
+| CostEntry | Datum, km-Stand, Kategorie (Service, Reparatur, Teile, Reifen, Pflege, Parken, Maut, Zubehör, Sonstiges), Anbieter/Werkstatt, Ausführung (DIY oder Werkstatt), Gesamt €, MwSt., zugeordneter Unfall, Notiz |
 | CostLineItem | Artikel/Leistung, Teilenummer, Menge, Einzelpreis €, Summe € |
-| Insurance | Versicherer, Vertragsnummer, Deckung (Haftpflicht, Teilkasko, Vollkasko), SF-Klasse Haftpflicht, SF-Klasse Vollkasko, Selbstbeteiligung €, Zeitraum von/bis, Zahlweise, Betrag € |
-| VehicleTax | Bescheid-Datum, Zeitraum von/bis, Jahresbetrag €, Kassenzeichen, Notiz |
-| Accident | Datum, Ort, Beschreibung, Schuld (eigene, fremde, geteilt), Gegner, Polizei-Aktenzeichen, Schadensnummer, Schadenshöhe €, erstattet €, Status |
-| Reminder | Typ (HU/AU, Service, Reifen, Versicherung, Steuer, frei), fällig am, fällig bei km, wiederkehrend, erledigt |
+| Insurance | Versicherer, Vertragsnummer, Deckung (Haftpflicht, Teilkasko, Vollkasko), SF-Klasse Haftpflicht, SF-Klasse Vollkasko, Selbstbeteiligung Teil-/Vollkasko €, Zeitraum von/bis, Zahlweise, Beitrag für den Zeitraum €, Notiz |
+| VehicleTax | Zeitraum von/bis, Betrag für den Zeitraum €, Bescheid-Datum, Kassenzeichen, Notiz |
+| Accident | Datum, km-Stand, Ort, Hergang, Schuld (ungeklärt, eigene, fremde, Teilschuld), Gegner (Name, Kennzeichen, Versicherung), Polizei-Aktenzeichen, Schadennummer, Schadenshöhe €, erstattet € und Datum, Status, Notiz |
+| Reminder | Art (HU/AU, Service, Reifen, Versicherung, Steuer, eigener Termin), Titel, fällig am, fällig bei km, Wiederholung in Monaten und/oder km, Vorwarnzeit in Tagen, erledigt am, Verweis auf den auslösenden Eintrag, Notiz |
 | Attachment | Eintragstyp + Eintrags-ID, Dateityp (JPEG, PDF), Dateipfad, Größe, SHA-256, OCR-Rohtext |
 
 Kosten, Versicherung, Steuer und Unfallkosten fließen über eine gemeinsame Sicht (`LedgerView`) in die Auswertung. So bleiben die Tabellen fachlich getrennt, die Statistik rechnet aber auf einer Liste.
@@ -123,10 +123,10 @@ Grenze: Belege sehen je Kette unterschiedlich aus. Der Parser wird deshalb regel
 Jeder dieser Einträge hat ein eigenes Formular, eine Belegleiste (Fotos, PDFs) und erscheint in der gemeinsamen Zeitleiste des Fahrzeugs.
 
 - **Kosten:** Kopf (Datum, km-Stand, Kategorie, Anbieter, DIY/Werkstatt, Gesamt) plus optionale Positionsliste. Positionen aus der OCR werden übernommen und lassen sich einzeln bearbeiten. Weicht die Summe der Positionen vom Gesamtbetrag ab, zeigt die App einen Hinweis.
-- **Versicherung:** ein Vertrag pro Zeitraum. Der Jahresbetrag wird für die Monatsauswertung gleichmäßig auf die Monate des Zeitraums verteilt. Das Ablaufdatum erzeugt automatisch eine Erinnerung (Standard: 6 Wochen vorher, wegen Kündigungsfrist 30.11.).
+- **Versicherung:** ein Vertrag pro Zeitraum mit Versicherer, Vertragsnummer, Deckung, SF-Klassen, Selbstbeteiligung, Zahlweise und dem Beitrag für den gesamten Zeitraum. Die Statistik verteilt den Beitrag anteilig auf die Monate des Zeitraums (volle Monate gleich, angebrochene nach Tagen) und zählt ihn bei offenem Zeitraum nur bis heute. Auf Wunsch legt die App einen Termin zur Kündigungsfrist an: ein Monat vor Vertragsende (bei Laufzeit bis 31.12. der 30.11.), Benachrichtigung 14 Tage vorher. Ein neuer Eintrag übernimmt die Vertragsdaten des Vorjahrs.
 - **Kfz-Steuer:** Jahresbetrag und Zeitraum, ebenfalls monatlich verteilt.
-- **Unfall:** eigener Vorgang mit Hergang, Beteiligten, Aktenzeichen und Status (offen, in Regulierung, abgeschlossen). Darunter hängen Fotos vom Schaden, Gutachten, Schriftverkehr und die Reparaturrechnungen. Reparaturkosten werden als Kosten mit Verweis auf den Unfall geführt; Erstattungen der Versicherung als Gutschrift, damit die Auswertung den Eigenanteil zeigt.
-- **Termine:** HU/AU, Service nach Datum oder km, Reifenwechsel, Versicherung, Steuer. Benachrichtigung über WorkManager, auch ohne geöffnete App.
+- **Unfall:** eigener Vorgang mit Ort (auch per Standort), Hergang, Schuld, Unfallgegner, Schadennummer, Aktenzeichen und Status (offen, in Regulierung, abgeschlossen). Daran hängen Fotos vom Schaden, Gutachten und Schriftverkehr. Reparaturrechnungen sind normale Kosten-Einträge, die dem Unfall zugeordnet werden (aus dem Unfall heraus oder im Kostenformular). Die Erstattung der Versicherung zählt als Gutschrift; der Unfall zeigt Summe der Rechnungen, Erstattung und Eigenanteil. In der Statistik bilden diese Beträge die eigene Gruppe „Unfall“, die sich ausblenden lässt. Wird ein Unfall gelöscht, bleiben seine Rechnungen als normale Kosten erhalten.
+- **Termine:** eigener Tab je Fahrzeug. Arten: HU/AU, Service, Reifenwechsel, Versicherung, Kfz-Steuer, eigener Termin. Fällig nach Datum und/oder km-Stand (es gilt, was zuerst eintritt), optional wiederkehrend; beim Abhaken entsteht der Folgetermin (HU ab dem alten Fälligkeitsdatum, alles andere ab dem Tag der Erledigung). „Bald fällig“ ab der eingestellten Vorwarnzeit bzw. 1.000 km vorher. Benachrichtigt wird je Termin einmal bei „bald fällig“ und einmal bei „überfällig“; geprüft wird beim App-Start und zweimal täglich im Hintergrund (WorkManager). Ab Android 13 fragt die App im Termine-Tab nach der Erlaubnis.
 
 ## Auswertungen, Suche und Filter
 
@@ -137,7 +137,7 @@ Die Statistik zeigt pro Fahrzeug (oder alle Fahrzeuge zusammen) fünf Kennzahlen
 | Verbrauch l/100 km (bzw. kWh/100 km) | Summe der Menge zwischen zwei Volltankungen ÷ gefahrene km dazwischen × 100 |
 | Spritkosten €/100 km | Summe Tankkosten ÷ gefahrene km × 100 |
 | Gesamtkosten €/km | alle Kosten im Zeitraum (inkl. anteiliger Versicherung/Steuer) ÷ gefahrene km |
-| Kosten je Monat | Summe je Kalendermonat, als gestapelte Balken nach Kostenart |
+| Kosten je Monat | Summe je Kalendermonat, als gestapelte Balken nach Kostengruppe (Kraftstoff/Strom, Wartung & Reparatur, Versicherung & Steuer, Unfall, Sonstiges) |
 | Teuerster Monat | Monat mit der höchsten Summe unter dem aktiven Filter |
 
 Teiltankungen gehen in die Kosten ein, zählen beim Verbrauch aber erst mit der nächsten Volltankung. Fehlt eine Tankung (Lücke im km-Stand), wird das Intervall aus dem Verbrauch ausgeschlossen und markiert. Optional lässt sich der Wertverlust (Kaufpreis − geschätzter Restwert) in €/km einrechnen.
@@ -183,7 +183,7 @@ Kosten lassen sich als CSV für Excel exportieren, Belege als ZIP-Archiv. Beide 
 Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt werden kann.
 
 1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
-2. **M2 – Vollständige Akte:** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
+2. **M2 – Vollständige Akte (fertig):** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
 3. **M3 – OCR:** Document Scanner, PDF-Text, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid; Testsammlung von Belegen.
 4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Laden für E-Autos, Widget „Schnell tanken“.
 5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
