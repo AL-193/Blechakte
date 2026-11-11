@@ -107,6 +107,7 @@ fun VehicleDetailScreen(
     onAddCost: (String) -> Unit,
     onAddInsurance: (String) -> Unit,
     onAddTax: (String) -> Unit,
+    onAddAccident: (String) -> Unit,
     onOpenEntry: (LedgerEntry) -> Unit,
     onSearch: (String) -> Unit,
 ) {
@@ -156,6 +157,11 @@ fun VehicleDetailScreen(
                                 text = { Text("Kfz-Steuer") },
                                 leadingIcon = { Icon(Icons.Default.AccountBalance, null) },
                                 onClick = { menuOpen = false; onAddTax(vm.vehicleId) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Unfall") },
+                                leadingIcon = { Icon(Icons.Default.CarCrash, null) },
+                                onClick = { menuOpen = false; onAddAccident(vm.vehicleId) },
                             )
                         }
                     }

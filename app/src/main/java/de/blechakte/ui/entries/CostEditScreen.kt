@@ -37,6 +37,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.db.AccidentEntity
 import de.blechakte.data.db.CostEntryEntity
 import de.blechakte.data.db.CostLineItemEntity
 import de.blechakte.data.db.newId
@@ -70,6 +71,8 @@ data class CostForm(
     val category: CostCategory = CostCategory.SERVICE,
     val provider: String = "",
     val execution: Execution? = null,
+    /** Zugeordneter Unfall; die Kosten zählen dann zur Gruppe „Unfall“. */
+    val accidentId: String? = null,
     val odometer: String = "",
     val total: String = "",
     val vat: String = "",
@@ -94,11 +97,19 @@ class CostEditViewModel(
         private set
     var knownProviders by mutableStateOf<List<String>>(emptyList())
         private set
+    /** Unfälle des Fahrzeugs, denen die Rechnung zugeordnet werden kann. */
+    var accidents by mutableStateOf<List<AccidentEntity>>(emptyList())
+        private set
     val attachments = AttachmentDraft(store, viewModelScope)
 
     init {
+        // Aus einem Unfall heraus angelegt: Zuordnung und die übliche Einordnung vorbelegen.
+        if (route.entryId == null && route.accidentId != null) {
+            form = CostForm(accidentId = route.accidentId, category = CostCategory.REPAIR, execution = Execution.WORKSHOP)
+        }
         viewModelScope.launch {
             knownProviders = repository.knownProviders()
+            accidents = repository.accidentsOf(route.vehicleId)
             val entry = route.entryId?.let { repository.getCost(it) } ?: return@launch
             original = entry
             attachments.existing = repository.attachmentsOf(entry.id)
@@ -107,6 +118,7 @@ class CostEditViewModel(
                 category = entry.category,
                 provider = entry.provider,
                 execution = entry.execution,
+                accidentId = entry.accidentId,
                 odometer = entry.odometerKm?.toString().orEmpty(),
                 total = Formats.centsPlain(entry.totalCents),
                 vat = entry.vatCents?.let(Formats::centsPlain).orEmpty(),
@@ -156,6 +168,7 @@ class CostEditViewModel(
             category = f.category,
             provider = f.provider.trim(),
             execution = f.execution,
+            accidentId = f.accidentId,
             odometerKm = Formats.parseInt(f.odometer),
             totalCents = Formats.parseCents(f.total)!!,
             vatCents = Formats.parseCents(f.vat),
@@ -243,6 +256,17 @@ fun CostEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
                 NumberInput(f.vat, { vm.update { copy(vat = it) } }, "davon MwSt.", Modifier.weight(1f), suffix = "€")
             }
             NumberInput(f.odometer, { vm.update { copy(odometer = it) } }, "km-Stand (optional)", suffix = "km", decimal = false)
+            if (vm.accidents.isNotEmpty()) {
+                Dropdown(
+                    value = vm.accidents.find { it.id == f.accidentId },
+                    options = listOf<AccidentEntity?>(null) + vm.accidents,
+                    label = "Gehört zu Unfall",
+                    optionLabel = { a ->
+                        a?.let { listOf(Formats.date(it.date), it.location).filter { s -> s.isNotBlank() }.joinToString(" · ") } ?: "Kein Unfall"
+                    },
+                    onSelect = { a -> vm.update { copy(accidentId = a?.id) } },
+                )
+            }
 
             SectionTitle("Positionen (optional)")
             f.items.forEachIndexed { index, item ->
