@@ -1,12 +1,6 @@
 package de.blechakte.ui.entries
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.CircularProgressIndicator
 import de.blechakte.data.location.LocationService
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,7 +41,9 @@ import de.blechakte.domain.Formats
 import de.blechakte.domain.FuelCards
 import de.blechakte.domain.PaymentMethod
 import de.blechakte.ui.FuelEditRoute
+import de.blechakte.ui.common.AddressLocator
 import de.blechakte.ui.common.ConfirmDialog
+import de.blechakte.ui.common.LocationAddressField
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.NumberInput
@@ -93,36 +89,12 @@ data class FuelForm(
 class FuelEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
-    private val location: LocationService,
+    location: LocationService,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<FuelEditRoute>()
 
-    /** Standortabfrage für die Adresse läuft gerade. */
-    var locating by mutableStateOf(false)
-        private set
-    var locationMessage by mutableStateOf<String?>(null)
-
-    fun hasLocationPermission() = location.hasPermission()
-
-    fun fillAddressFromLocation() {
-        if (locating) return
-        viewModelScope.launch {
-            locating = true
-            locationMessage = "Standort wird ermittelt …"
-            locationMessage = when (val r = location.currentAddress()) {
-                is LocationService.Result.Found -> {
-                    update { copy(address = r.address) }
-                    if (r.approximate) "Nur ungefährer Standort freigegeben – bitte Adresse prüfen" else null
-                }
-                LocationService.Result.NoPermission -> "Ohne Standortfreigabe kann die Adresse nicht ermittelt werden"
-                LocationService.Result.LocationOff -> "Standort ist am Gerät ausgeschaltet"
-                LocationService.Result.NoFix -> "Kein Standort gefunden – bitte erneut versuchen"
-                LocationService.Result.NoAddress -> "Zum Standort wurde keine Adresse gefunden"
-            }
-            locating = false
-        }
-    }
+    val addressLocator = AddressLocator(location, viewModelScope)
     val isNew = route.entryId == null
     private var original: FuelEntryEntity? = null
 
@@ -292,10 +264,6 @@ class FuelEditViewModel(
 @Composable
 fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
     val vm = appViewModel { c, h -> FuelEditViewModel(c.repository, c.attachmentStore, c.locationService, h) }
-    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.any { it }) vm.fillAddressFromLocation()
-        else vm.locationMessage = "Ohne Standortfreigabe kann die Adresse nicht ermittelt werden"
-    }
     val f = vm.form
     val units = vm.vehicle?.fuelType?.units ?: listOf(EnergyUnit.LITER)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -368,25 +336,7 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
 
             SectionTitle(if (f.unit == EnergyUnit.KWH) "Ladepunkt" else "Tankstelle")
             TextInput(f.station, { vm.update { copy(station = it) } }, "Name, z. B. Aral")
-            TextInput(
-                f.address, { vm.update { copy(address = it) } }, "Adresse",
-                supporting = vm.locationMessage,
-                trailing = {
-                    if (vm.locating) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    } else {
-                        IconButton(onClick = {
-                            if (vm.hasLocationPermission()) {
-                                vm.fillAddressFromLocation()
-                            } else {
-                                locationPermission.launch(
-                                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                                )
-                            }
-                        }) { Icon(Icons.Default.MyLocation, "Adresse vom aktuellen Standort") }
-                    }
-                },
-            )
+            LocationAddressField(f.address, { vm.update { copy(address = it) } }, "Adresse", vm.addressLocator)
 
             SectionTitle("Bezahlung")
             Dropdown(f.payment, PaymentMethod.entries, "Zahlart", { it.label }, { vm.update { copy(payment = it) } })

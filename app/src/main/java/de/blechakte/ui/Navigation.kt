@@ -9,6 +9,8 @@ import de.blechakte.ui.attachments.AttachmentViewerScreen
 import de.blechakte.ui.entries.CostEditScreen
 import de.blechakte.ui.entries.FuelEditScreen
 import de.blechakte.ui.export.ExportScreen
+import de.blechakte.ui.records.InsuranceEditScreen
+import de.blechakte.ui.records.TaxEditScreen
 import de.blechakte.ui.search.SearchScreen
 import de.blechakte.ui.vehicles.VehicleDetailScreen
 import de.blechakte.ui.vehicles.VehicleEditScreen
@@ -20,6 +22,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class VehicleDetailRoute(val vehicleId: String)
 @Serializable data class FuelEditRoute(val vehicleId: String, val entryId: String? = null)
 @Serializable data class CostEditRoute(val vehicleId: String, val entryId: String? = null)
+@Serializable data class InsuranceEditRoute(val vehicleId: String, val entryId: String? = null)
+@Serializable data class TaxEditRoute(val vehicleId: String, val entryId: String? = null)
 @Serializable data class AttachmentRoute(val attachmentId: String)
 @Serializable data class SearchRoute(val vehicleId: String? = null)
 @Serializable object ExportRoute
@@ -32,6 +36,8 @@ fun BlechakteNavHost() {
         when (e.kind) {
             EntryKind.FUEL -> nav.navigate(FuelEditRoute(e.vehicleId, e.id))
             EntryKind.COST -> nav.navigate(CostEditRoute(e.vehicleId, e.id))
+            EntryKind.INSURANCE -> nav.navigate(InsuranceEditRoute(e.vehicleId, e.id))
+            EntryKind.TAX -> nav.navigate(TaxEditRoute(e.vehicleId, e.id))
             else -> Unit
         }
     }
@@ -63,6 +69,8 @@ fun BlechakteNavHost() {
                 onEditVehicle = { nav.navigate(VehicleEditRoute(it)) },
                 onAddFuel = { nav.navigate(FuelEditRoute(it)) },
                 onAddCost = { nav.navigate(CostEditRoute(it)) },
+                onAddInsurance = { nav.navigate(InsuranceEditRoute(it)) },
+                onAddTax = { nav.navigate(TaxEditRoute(it)) },
                 onOpenEntry = openEntry,
                 onSearch = { nav.navigate(SearchRoute(it)) },
             )
@@ -72,6 +80,12 @@ fun BlechakteNavHost() {
         }
         composable<CostEditRoute> {
             CostEditScreen(onBack = back, onOpenAttachment = { nav.navigate(AttachmentRoute(it)) })
+        }
+        composable<InsuranceEditRoute> {
+            InsuranceEditScreen(onBack = back, onOpenAttachment = { nav.navigate(AttachmentRoute(it)) })
+        }
+        composable<TaxEditRoute> {
+            TaxEditScreen(onBack = back, onOpenAttachment = { nav.navigate(AttachmentRoute(it)) })
         }
         composable<AttachmentRoute> { AttachmentViewerScreen(onBack = back) }
         composable<SearchRoute> { SearchScreen(onBack = back, onOpenEntry = openEntry) }

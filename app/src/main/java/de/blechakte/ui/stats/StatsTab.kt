@@ -122,6 +122,13 @@ fun StatsTab(entries: List<LedgerEntry>, vehicle: VehicleEntity?) {
         } else {
             Text("Im gewählten Zeitraum gibt es keine Kosten.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (CostGroup.FIXED in groups && entries.any { it.periodEnd != null }) {
+            Text(
+                "Versicherung und Kfz-Steuer sind anteilig auf die Monate ihres Zeitraums verteilt und zählen bis heute.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (vehicle?.purchasePriceCents != null) {
             Text(
                 "Kaufpreis ${Formats.euro(vehicle.purchasePriceCents)} ist in den Kosten nicht enthalten.",
@@ -157,7 +164,8 @@ private fun MonthlyChart(months: List<MonthBucket>, groups: Set<CostGroup>) {
     val measurer = rememberTextMeasurer()
     val scroll = rememberScrollState()
     LaunchedEffect(months.size) { scroll.scrollTo(scroll.maxValue) }
-    val maxCents = months.maxOf { it.totalCents }.coerceAtLeast(1)
+    // Höhe nach den positiven Anteilen: eine Erstattung (negativ) darf den Balken nicht über das Diagramm schieben.
+    val maxCents = months.maxOf { m -> m.centsByGroup.filterKeys { it in groups }.values.filter { it > 0 }.sum() }.coerceAtLeast(1)
     val slotPx = with(LocalDensity.current) { slot.toPx() }
     val order = CostGroup.entries.filter { it in groups }
 
