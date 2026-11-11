@@ -48,5 +48,7 @@ fun BlechakteTheme(content: @Composable () -> Unit) {
 object ChartColors {
     val fuel = Color(0xFF1E88E5)
     val maintenance = Color(0xFFF4511E)
+    val fixed = Color(0xFF00897B)
+    val accident = Color(0xFFFFB300)
     val other = Color(0xFF8E24AA)
 }

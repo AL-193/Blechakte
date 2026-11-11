@@ -48,7 +48,7 @@ class FormatsAndCsvTest {
         assertEquals(CsvExport.header.joinToString(";"), lines[0])
         assertEquals(
             "10.11.2026;Bulli;B-AB 123;Tankung;Tankung;\"Aral; Hauptstraße\";123456;36,05;l;1,789;64,50;ja;" +
-                "Tankkarte;UTA;ja;;;\"Sagte \"\"voll\"\"\";",
+                "Tankkarte;UTA;ja;;;\"Sagte \"\"voll\"\"\";;",
             lines[1],
         )
     }

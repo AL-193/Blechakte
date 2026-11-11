@@ -58,6 +58,8 @@ import java.util.Locale
 fun CostGroup.color(): Color = when (this) {
     CostGroup.FUEL -> ChartColors.fuel
     CostGroup.MAINTENANCE -> ChartColors.maintenance
+    CostGroup.FIXED -> ChartColors.fixed
+    CostGroup.ACCIDENT -> ChartColors.accident
     CostGroup.OTHER -> ChartColors.other
 }
 

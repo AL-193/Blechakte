@@ -29,7 +29,9 @@ object ReceiptArchive {
             val kind = sanitize(e.kind.label)
             // Ohne Tankstelle/Anbieter wäre der Titel nur die Art noch einmal („Tankung_Tankung“), dann weglassen.
             val title = sanitize(e.title.ifBlank { e.categoryLabel }).take(40).takeUnless { it == kind || it == "_" }
-            val base = listOfNotNull(e.date.toString(), kind, title, "${Formats.centsPlain(e.amountCents)}EUR").joinToString("_")
+            // Der Unfall selbst hat keinen Betrag (seine Kosten sind eigene Einträge).
+            val amount = "${Formats.centsPlain(e.amountCents)}EUR".takeUnless { e.kind == EntryKind.ACCIDENT }
+            val base = listOfNotNull(e.date.toString(), kind, title, amount).joinToString("_")
             byOwner[e.id].orEmpty().map { r ->
                 val ext = r.displayName.substringAfterLast('.', "").lowercase().takeIf { it.length in 2..5 }
                     ?: extensionFor(r.mimeType)

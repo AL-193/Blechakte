@@ -21,6 +21,9 @@ object Formats {
 
     fun month(month: YearMonth): String = month.format(monthFormat)
 
+    /** „01.01.2026 – 31.12.2026“ */
+    fun period(start: LocalDate, end: LocalDate): String = "${date(start)} – ${date(end)}"
+
     /** 6450 → "64,50" (ohne Tausenderpunkte, für CSV). */
     fun centsPlain(cents: Long): String {
         val sign = if (cents < 0) "-" else ""

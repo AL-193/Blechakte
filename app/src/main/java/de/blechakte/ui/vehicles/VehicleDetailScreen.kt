@@ -16,7 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CarCrash
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EvStation
@@ -199,6 +203,10 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
         val icon = when {
             entry.kind == EntryKind.FUEL && entry.unit == EnergyUnit.KWH -> Icons.Default.EvStation
             entry.kind == EntryKind.FUEL -> Icons.Default.LocalGasStation
+            entry.kind == EntryKind.INSURANCE -> Icons.Default.Shield
+            entry.kind == EntryKind.TAX -> Icons.Default.AccountBalance
+            entry.kind == EntryKind.ACCIDENT -> Icons.Default.CarCrash
+            entry.kind == EntryKind.REIMBURSEMENT -> Icons.Default.Payments
             entry.group == CostGroup.MAINTENANCE -> Icons.Default.Build
             else -> Icons.Default.Receipt
         }
@@ -223,7 +231,8 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                Formats.euro(entry.amountCents),
+                // Der Unfall selbst hat keinen Betrag; seine Rechnungen und Erstattungen stehen einzeln in der Liste.
+                if (entry.kind == EntryKind.ACCIDENT) "" else Formats.euro(entry.amountCents),
                 style = MaterialTheme.typography.bodyLarge,
                 textDecoration = if (entry.excludeFromCosts) TextDecoration.LineThrough else null,
                 color = if (entry.excludeFromCosts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -248,9 +257,19 @@ private fun subtitle(e: LedgerEntry, consumption: Double?): String = when (e.kin
         if (e.excludeFromCosts) "aus Kosten ausgeschlossen (${e.fuelCard.ifBlank { "Tankkarte" }})" else null,
     )
     EntryKind.COST -> listOfNotNull(
+        if (e.accidentId != null) "Unfall" else null,
         e.categoryLabel,
         e.execution?.label,
         e.odometerKm?.let(Formats::km),
+        e.lineItemsText.takeIf { it.isNotBlank() },
+    )
+    EntryKind.INSURANCE, EntryKind.TAX -> listOfNotNull(
+        e.kind.label.takeIf { e.title.isNotBlank() },
+        e.lineItemsText.takeIf { it.isNotBlank() },
+        e.periodEnd?.let { Formats.period(e.date, it) },
+    )
+    EntryKind.ACCIDENT, EntryKind.REIMBURSEMENT -> listOfNotNull(
+        e.kind.label.takeIf { e.title.isNotBlank() },
         e.lineItemsText.takeIf { it.isNotBlank() },
     )
 }.joinToString(" · ")

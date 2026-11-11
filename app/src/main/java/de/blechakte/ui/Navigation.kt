@@ -32,6 +32,7 @@ fun BlechakteNavHost() {
         when (e.kind) {
             EntryKind.FUEL -> nav.navigate(FuelEditRoute(e.vehicleId, e.id))
             EntryKind.COST -> nav.navigate(CostEditRoute(e.vehicleId, e.id))
+            else -> Unit
         }
     }
 

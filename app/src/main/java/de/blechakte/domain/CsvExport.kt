@@ -13,6 +13,7 @@ object CsvExport {
         "Datum", "Fahrzeug", "Kennzeichen", "Art", "Kategorie", "Anbieter/Tankstelle", "km-Stand",
         "Menge", "Einheit", "Preis je Einheit €", "Betrag €", "Volltankung", "Zahlart", "Tankkarte",
         "Aus Kosten ausgeschlossen", "DIY/Werkstatt", "Positionen", "Notiz", "Belege",
+        "Zeitraum bis",
     )
 
     fun write(entries: List<LedgerEntry>, vehicles: Map<String, VehicleInfo>, withBom: Boolean = true): String {
@@ -42,6 +43,7 @@ object CsvExport {
                     e.lineItemsText,
                     e.note,
                     e.attachmentNames.joinToString(", "),
+                    e.periodEnd?.let(Formats::date).orEmpty(),
                 ),
             )
         }

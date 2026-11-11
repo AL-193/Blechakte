@@ -35,11 +35,22 @@ data class StatsResult(
 
 object Statistics {
 
-    fun compute(entries: List<LedgerEntry>, filter: StatsFilter = StatsFilter()): StatsResult {
-        val inRange = entries.filter { filter.contains(it.date) }
+    /**
+     * @param today Versicherung und Steuer werden bei offenem Zeitraum-Ende nur bis heute verteilt,
+     * damit bereits bezahlte, aber noch nicht „verfahrene“ Monate die Summe nicht aufblähen.
+     */
+    fun compute(
+        entries: List<LedgerEntry>,
+        filter: StatsFilter = StatsFilter(),
+        today: LocalDate = LocalDate.now(),
+    ): StatsResult {
+        // Einträge mit Zeitraum (Versicherung, Steuer) werden verteilt, alle anderen zählen am Buchungstag.
+        val (spread, point) = entries.partition { it.periodEnd != null }
+        val inRange = point.filter { filter.contains(it.date) }
         val fuel = inRange.filter { it.kind == EntryKind.FUEL }.sortedWith(odometerOrder)
 
-        val odometers = inRange.mapNotNull { it.odometerKm }
+        val withOdometer = inRange.filter { it.odometerKm != null }
+        val odometers = withOdometer.map { it.odometerKm!! }
         val distance = if (odometers.size >= 2) (odometers.max() - odometers.min()).takeIf { it > 0 } else null
 
         val consumption = EnergyUnit.entries.mapNotNull { unit ->
@@ -61,12 +72,21 @@ object Statistics {
         }
 
         val otherCosts = inRange
-            .filter { it.kind == EntryKind.COST && it.group in filter.groups }
+            .filter { it.kind != EntryKind.FUEL && it.group in filter.groups }
             .sumOf { it.amountCents }
         val perKmFuelPart = if (CostGroup.FUEL in filter.groups) fuelCostAfterFirst else 0L
-        val totalPerKm = distance?.let { (perKmFuelPart + otherCosts).toDouble() / it }
+        // Fixkosten zählen für €/km anteilig für die Tage, über die die Strecke gemessen wurde.
+        val fixedForDistance = if (distance != null) {
+            val firstDay = withOdometer.minOf { it.date }
+            val lastDay = withOdometer.maxOf { it.date }
+            spread.filter { it.group in filter.groups }
+                .sumOf { MonthAllocation.amountWithin(it.amountCents, it.date, it.periodEnd!!, firstDay, lastDay) }
+        } else {
+            0L
+        }
+        val totalPerKm = distance?.let { (perKmFuelPart + otherCosts + fixedForDistance).toDouble() / it }
 
-        val months = monthlyBuckets(inRange, filter)
+        val months = monthlyBuckets(inRange, spread, filter, today)
         return StatsResult(
             distanceKm = distance,
             consumptionPer100Km = consumption,
@@ -130,11 +150,23 @@ object Statistics {
         }
     }
 
-    private fun monthlyBuckets(entries: List<LedgerEntry>, filter: StatsFilter): List<MonthBucket> {
-        val counted = entries.filter { it.group in filter.groups && it.countsAsCost(filter.includeExcluded) }
-        if (counted.isEmpty()) return emptyList()
-        val sums = counted.groupBy { YearMonth.from(it.date) }
-            .mapValues { (_, list) -> list.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { it.amountCents } } }
+    private fun monthlyBuckets(
+        point: List<LedgerEntry>,
+        spread: List<LedgerEntry>,
+        filter: StatsFilter,
+        today: LocalDate,
+    ): List<MonthBucket> {
+        val sums = mutableMapOf<YearMonth, MutableMap<CostGroup, Long>>()
+        fun add(month: YearMonth, group: CostGroup, cents: Long) {
+            sums.getOrPut(month) { mutableMapOf() }.merge(group, cents, Long::plus)
+        }
+        point.filter { it.group in filter.groups && it.countsAsCost(filter.includeExcluded) }
+            .forEach { add(YearMonth.from(it.date), it.group, it.amountCents) }
+        spread.filter { it.group in filter.groups }.forEach { e ->
+            MonthAllocation.allocate(e.amountCents, e.date, e.periodEnd!!, filter.from, filter.to ?: today)
+                .forEach { (month, cents) -> add(month, e.group, cents) }
+        }
+        if (sums.isEmpty()) return emptyList()
         val first = sums.keys.min()
         val last = sums.keys.max()
         return generateSequence(first) { it.plusMonths(1) }
