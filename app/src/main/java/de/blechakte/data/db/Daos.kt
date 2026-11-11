@@ -60,6 +60,9 @@ interface FuelDao {
     @Query("SELECT id FROM fuel_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
     suspend fun idsForVehicle(vehicleId: String): List<String>
 
+    @Query("SELECT MAX(odometerKm) FROM fuel_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun maxOdometer(vehicleId: String): Int?
+
     @Upsert
     suspend fun upsert(entry: FuelEntryEntity)
 
@@ -89,6 +92,16 @@ interface CostDao {
 
     @Query("SELECT id FROM cost_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
     suspend fun idsForVehicle(vehicleId: String): List<String>
+
+    @Query("SELECT MAX(odometerKm) FROM cost_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun maxOdometer(vehicleId: String): Int?
+
+    @Query("SELECT * FROM cost_entry WHERE accidentId = :accidentId AND deletedAt IS NULL ORDER BY date")
+    fun observeForAccident(accidentId: String): Flow<List<CostEntryEntity>>
+
+    /** Löst die Zuordnung, wenn ein Unfall gelöscht wird; die Rechnungen bleiben als normale Kosten erhalten. */
+    @Query("UPDATE cost_entry SET accidentId = NULL, updatedAt = :now WHERE accidentId = :accidentId")
+    suspend fun unlinkAccident(accidentId: String, now: Long)
 
     @Upsert
     suspend fun upsert(entry: CostEntryEntity)
@@ -132,4 +145,113 @@ interface AttachmentDao {
 
     @Query("UPDATE attachment SET deletedAt = :now, updatedAt = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: Long)
+}
+
+@Dao
+interface InsuranceDao {
+    @Query("SELECT * FROM insurance WHERE deletedAt IS NULL")
+    fun observeAll(): Flow<List<InsuranceEntity>>
+
+    @Query("SELECT * FROM insurance WHERE id = :id")
+    suspend fun get(id: String): InsuranceEntity?
+
+    @Query("SELECT * FROM insurance WHERE vehicleId = :vehicleId AND deletedAt IS NULL ORDER BY periodEnd DESC LIMIT 1")
+    suspend fun latest(vehicleId: String): InsuranceEntity?
+
+    @Query("SELECT id FROM insurance WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun idsForVehicle(vehicleId: String): List<String>
+
+    @Query("SELECT DISTINCT insurer FROM insurance WHERE insurer != '' AND deletedAt IS NULL ORDER BY insurer")
+    suspend fun knownInsurers(): List<String>
+
+    @Upsert
+    suspend fun upsert(entry: InsuranceEntity)
+
+    @Query("UPDATE insurance SET deletedAt = :now, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE insurance SET deletedAt = :now, updatedAt = :now WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun softDeleteForVehicle(vehicleId: String, now: Long)
+}
+
+@Dao
+interface VehicleTaxDao {
+    @Query("SELECT * FROM vehicle_tax WHERE deletedAt IS NULL")
+    fun observeAll(): Flow<List<VehicleTaxEntity>>
+
+    @Query("SELECT * FROM vehicle_tax WHERE id = :id")
+    suspend fun get(id: String): VehicleTaxEntity?
+
+    @Query("SELECT * FROM vehicle_tax WHERE vehicleId = :vehicleId AND deletedAt IS NULL ORDER BY periodEnd DESC LIMIT 1")
+    suspend fun latest(vehicleId: String): VehicleTaxEntity?
+
+    @Query("SELECT id FROM vehicle_tax WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun idsForVehicle(vehicleId: String): List<String>
+
+    @Upsert
+    suspend fun upsert(entry: VehicleTaxEntity)
+
+    @Query("UPDATE vehicle_tax SET deletedAt = :now, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE vehicle_tax SET deletedAt = :now, updatedAt = :now WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun softDeleteForVehicle(vehicleId: String, now: Long)
+}
+
+@Dao
+interface AccidentDao {
+    @Query("SELECT * FROM accident WHERE deletedAt IS NULL")
+    fun observeAll(): Flow<List<AccidentEntity>>
+
+    @Query("SELECT * FROM accident WHERE id = :id")
+    suspend fun get(id: String): AccidentEntity?
+
+    @Query("SELECT * FROM accident WHERE vehicleId = :vehicleId AND deletedAt IS NULL ORDER BY date DESC")
+    suspend fun forVehicle(vehicleId: String): List<AccidentEntity>
+
+    @Query("SELECT MAX(odometerKm) FROM accident WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun maxOdometer(vehicleId: String): Int?
+
+    @Upsert
+    suspend fun upsert(entry: AccidentEntity)
+
+    @Query("UPDATE accident SET deletedAt = :now, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE accident SET deletedAt = :now, updatedAt = :now WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun softDeleteForVehicle(vehicleId: String, now: Long)
+}
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminder WHERE deletedAt IS NULL")
+    fun observeAll(): Flow<List<ReminderEntity>>
+
+    /** Offene Termine nicht gelöschter Fahrzeuge, für die Benachrichtigungsprüfung. */
+    @Query(
+        "SELECT r.* FROM reminder r JOIN vehicle v ON v.id = r.vehicleId " +
+            "WHERE r.deletedAt IS NULL AND r.doneAt IS NULL AND v.deletedAt IS NULL",
+    )
+    suspend fun allOpen(): List<ReminderEntity>
+
+    @Query("SELECT * FROM reminder WHERE id = :id")
+    suspend fun get(id: String): ReminderEntity?
+
+    @Query("SELECT * FROM reminder WHERE sourceId = :sourceId AND doneAt IS NULL AND deletedAt IS NULL LIMIT 1")
+    suspend fun openForSource(sourceId: String): ReminderEntity?
+
+    @Upsert
+    suspend fun upsert(reminder: ReminderEntity)
+
+    @Query("UPDATE reminder SET notifiedStage = :stage WHERE id = :id")
+    suspend fun setNotifiedStage(id: String, stage: Int)
+
+    @Query("UPDATE reminder SET deletedAt = :now, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+
+    @Query("UPDATE reminder SET deletedAt = :now, updatedAt = :now WHERE sourceId = :sourceId AND doneAt IS NULL AND deletedAt IS NULL")
+    suspend fun softDeleteOpenForSource(sourceId: String, now: Long)
+
+    @Query("UPDATE reminder SET deletedAt = :now, updatedAt = :now WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun softDeleteForVehicle(vehicleId: String, now: Long)
 }

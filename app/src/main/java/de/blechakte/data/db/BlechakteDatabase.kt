@@ -1,6 +1,7 @@
 package de.blechakte.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -23,9 +24,15 @@ class Converters {
         CostEntryEntity::class,
         CostLineItemEntity::class,
         AttachmentEntity::class,
+        InsuranceEntity::class,
+        VehicleTaxEntity::class,
+        AccidentEntity::class,
+        ReminderEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    // Version 2: Versicherung, Kfz-Steuer, Unfälle, Termine und cost_entry.accidentId.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @TypeConverters(Converters::class)
 abstract class BlechakteDatabase : RoomDatabase() {
@@ -33,6 +40,10 @@ abstract class BlechakteDatabase : RoomDatabase() {
     abstract fun fuel(): FuelDao
     abstract fun costs(): CostDao
     abstract fun attachments(): AttachmentDao
+    abstract fun insurance(): InsuranceDao
+    abstract fun taxes(): VehicleTaxDao
+    abstract fun accidents(): AccidentDao
+    abstract fun reminders(): ReminderDao
 
     companion object {
         const val FILE_NAME = "blechakte.db"

@@ -102,6 +102,6 @@ class BackupRestoreTest {
         val json = kotlinx.serialization.json.Json.parseToJsonElement(manifest) as kotlinx.serialization.json.JsonObject
         assertEquals(setOf("format", "databaseVersion", "createdAt", "appVersion"), json.keys)
         assertEquals("1", json.getValue("format").toString())
-        assertEquals("1", json.getValue("databaseVersion").toString())
+        assertEquals("2", json.getValue("databaseVersion").toString())
     }
 }

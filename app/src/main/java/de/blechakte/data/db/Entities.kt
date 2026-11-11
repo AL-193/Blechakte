@@ -4,12 +4,17 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import de.blechakte.domain.AccidentStatus
 import de.blechakte.domain.CostCategory
+import de.blechakte.domain.Coverage
 import de.blechakte.domain.EnergyUnit
 import de.blechakte.domain.Execution
+import de.blechakte.domain.Fault
 import de.blechakte.domain.FuelType
 import de.blechakte.domain.OwnerType
+import de.blechakte.domain.PaymentInterval
 import de.blechakte.domain.PaymentMethod
+import de.blechakte.domain.ReminderType
 import java.time.LocalDate
 import java.util.UUID
 
@@ -73,7 +78,7 @@ data class FuelEntryEntity(
 @Entity(
     tableName = "cost_entry",
     foreignKeys = [ForeignKey(entity = VehicleEntity::class, parentColumns = ["id"], childColumns = ["vehicleId"])],
-    indices = [Index("vehicleId"), Index("date")],
+    indices = [Index("vehicleId"), Index("date"), Index("accidentId")],
 )
 data class CostEntryEntity(
     @PrimaryKey val id: String = newId(),
@@ -85,6 +90,8 @@ data class CostEntryEntity(
     val execution: Execution? = null,
     val totalCents: Long,
     val vatCents: Long? = null,
+    /** Zugeordneter Unfall (seit Datenbankversion 2). Die Kosten zählen dann zur Gruppe „Unfall“. */
+    val accidentId: String? = null,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
@@ -128,6 +135,118 @@ data class AttachmentEntity(
     val sha256: String,
     /** Wird mit M3 (Texterkennung) befüllt und ist dann durchsuchbar. */
     val ocrText: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+// --- Seit Datenbankversion 2 (Meilenstein 2) ---
+
+/** Versicherungsvertrag für einen Zeitraum. Der Beitrag gilt für den gesamten Zeitraum. */
+@Entity(
+    tableName = "insurance",
+    foreignKeys = [ForeignKey(entity = VehicleEntity::class, parentColumns = ["id"], childColumns = ["vehicleId"])],
+    indices = [Index("vehicleId")],
+)
+data class InsuranceEntity(
+    @PrimaryKey val id: String = newId(),
+    val vehicleId: String,
+    val insurer: String = "",
+    val contractNumber: String = "",
+    val coverage: Coverage,
+    /** Schadenfreiheitsklassen als Text, z. B. „SF 12“ oder „SF ½“. */
+    val sfLiability: String = "",
+    val sfComprehensive: String = "",
+    val deductiblePartialCents: Long? = null,
+    val deductibleFullCents: Long? = null,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val paymentInterval: PaymentInterval = PaymentInterval.YEARLY,
+    val premiumCents: Long,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+/** Kfz-Steuer für einen Zeitraum (in der Regel ein Jahr). */
+@Entity(
+    tableName = "vehicle_tax",
+    foreignKeys = [ForeignKey(entity = VehicleEntity::class, parentColumns = ["id"], childColumns = ["vehicleId"])],
+    indices = [Index("vehicleId")],
+)
+data class VehicleTaxEntity(
+    @PrimaryKey val id: String = newId(),
+    val vehicleId: String,
+    val periodStart: LocalDate,
+    val periodEnd: LocalDate,
+    val amountCents: Long,
+    val noticeDate: LocalDate? = null,
+    /** Kassenzeichen des Hauptzollamts. */
+    val reference: String = "",
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+/**
+ * Unfall als Vorgang. Fotos, Gutachten und Schriftverkehr hängen als Belege daran; Reparaturrechnungen
+ * sind Kosten-Einträge mit [CostEntryEntity.accidentId]. Die Erstattung zählt als Gutschrift.
+ */
+@Entity(
+    tableName = "accident",
+    foreignKeys = [ForeignKey(entity = VehicleEntity::class, parentColumns = ["id"], childColumns = ["vehicleId"])],
+    indices = [Index("vehicleId")],
+)
+data class AccidentEntity(
+    @PrimaryKey val id: String = newId(),
+    val vehicleId: String,
+    val date: LocalDate,
+    val odometerKm: Int? = null,
+    val location: String = "",
+    val description: String = "",
+    val fault: Fault = Fault.UNCLEAR,
+    val opponentName: String = "",
+    val opponentPlate: String = "",
+    val opponentInsurer: String = "",
+    val policeReference: String = "",
+    val claimNumber: String = "",
+    /** Schadenshöhe laut Gutachten oder Kostenvoranschlag. */
+    val damageCents: Long? = null,
+    val reimbursedCents: Long? = null,
+    val reimbursedOn: LocalDate? = null,
+    val status: AccidentStatus = AccidentStatus.OPEN,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = createdAt,
+    val deletedAt: Long? = null,
+)
+
+/** Termin, fällig nach Datum und/oder km-Stand, optional wiederkehrend. */
+@Entity(
+    tableName = "reminder",
+    foreignKeys = [ForeignKey(entity = VehicleEntity::class, parentColumns = ["id"], childColumns = ["vehicleId"])],
+    indices = [Index("vehicleId")],
+)
+data class ReminderEntity(
+    @PrimaryKey val id: String = newId(),
+    val vehicleId: String,
+    val type: ReminderType,
+    val title: String,
+    val dueDate: LocalDate? = null,
+    val dueOdometerKm: Int? = null,
+    val repeatMonths: Int? = null,
+    val repeatKm: Int? = null,
+    /** So viele Tage vor dem Datum gilt der Termin als „bald fällig“ und es wird benachrichtigt. */
+    val notifyDaysBefore: Int = 14,
+    val note: String = "",
+    /** Zeitpunkt der Erledigung; null = offen. */
+    val doneAt: Long? = null,
+    /** Eintrag, aus dem der Termin automatisch entstand (z. B. Versicherung für die Kündigungsfrist). */
+    val sourceId: String? = null,
+    /** Schon benachrichtigt: 0 = nein, 1 = „bald fällig“, 2 = „überfällig“. Nur gerätelokal von Belang. */
+    val notifiedStage: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
