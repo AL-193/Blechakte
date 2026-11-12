@@ -60,4 +60,9 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "blechakte-${TAG}-debug.apk"
           PRERELEASE=""
           case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
-          gh release create "$TAG" "blechakte-${TAG}-debug.apk" --title "$TITLE" --notes-file notes.md --verify-tag $PRERELEASE
+          # Wurde das Release schon von Hand angelegt (z. B. auf der Webseite), nur die APK ergänzen bzw. ersetzen.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "blechakte-${TAG}-debug.apk" --clobber
+          else
+            gh release create "$TAG" "blechakte-${TAG}-debug.apk" --title "$TITLE" --notes-file notes.md --verify-tag $PRERELEASE
+          fi

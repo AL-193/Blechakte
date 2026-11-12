@@ -14,8 +14,8 @@ android {
         applicationId = "de.blechakte"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
         // Nur ARM (alle üblichen Handys). Die Texterkennung bringt je Architektur rund 10 MB mit;
         // ohne x86/x86_64 ist die App etwa 23 MB kleiner. Für einen x86-Emulator die Zeile vorübergehend entfernen.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
