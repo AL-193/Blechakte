@@ -1,0 +1,146 @@
+package de.blechakte.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import de.blechakte.BuildConfig
+import de.blechakte.data.fuelprice.FuelPriceService
+import de.blechakte.data.settings.AppSettings
+import de.blechakte.domain.fuelprice.StationLookup
+import de.blechakte.ui.common.SectionTitle
+import de.blechakte.ui.common.TextInput
+import de.blechakte.ui.common.appViewModel
+import kotlinx.coroutines.launch
+
+/** Ergebniszeile unter dem Schlüsselfeld. */
+sealed interface KeyStatus {
+    data object Checking : KeyStatus
+    data object Removed : KeyStatus
+    data class Works(val stationCount: Int) : KeyStatus
+    data class Error(val text: String) : KeyStatus
+}
+
+class SettingsViewModel(
+    private val settings: AppSettings,
+    private val prices: FuelPriceService,
+) : ViewModel() {
+    var apiKey by mutableStateOf(settings.tankerkoenigApiKey)
+        private set
+    var status: KeyStatus? by mutableStateOf(null)
+        private set
+
+    val trimmedKey: String get() = apiKey.trim()
+    val keyError: String? get() =
+        if (trimmedKey.isNotEmpty() && !AppSettings.isValidKey(trimmedKey)) "Der Schlüssel hat die Form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" else null
+    val canSave: Boolean get() = keyError == null && status != KeyStatus.Checking
+
+    fun onKeyChange(value: String) {
+        apiKey = value
+    }
+
+    /** Speichert den Schlüssel und prüft ihn mit einer Umkreissuche in Berlin Mitte. */
+    fun saveAndCheck() {
+        if (!canSave) return
+        val key = trimmedKey
+        settings.tankerkoenigApiKey = key
+        if (key.isEmpty()) {
+            status = KeyStatus.Removed
+            return
+        }
+        status = KeyStatus.Checking
+        viewModelScope.launch {
+            status = when (val r = prices.stationsNear(52.5206, 13.4098, 1.0)) {
+                is StationLookup.Found -> KeyStatus.Works(r.stations.size)
+                is StationLookup.Failed -> {
+                    val showDetail = r.reason == StationLookup.Reason.REJECTED || r.reason == StationLookup.Reason.NO_NETWORK
+                    val detail = r.detail?.takeIf { showDetail && it.isNotBlank() }
+                    KeyStatus.Error(if (detail != null) "${r.reason.message} ($detail)" else r.reason.message)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val vm = appViewModel { c, _ -> SettingsViewModel(c.settings, c.fuelPriceService) }
+    val uriHandler = LocalUriHandler.current
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Einstellungen") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SectionTitle("Kraftstoffpreise (Tankerkönig)")
+            Text(
+                "Mit einem eigenen, kostenlosen Schlüssel schlägt die App beim Tanken die nächste Tankstelle und den aktuellen Preis vor. " +
+                    "Abgefragt wird nur auf Knopfdruck bzw. beim Öffnen einer neuen Tankung; dabei geht dein Standort an Tankerkönig.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = { runCatching { uriHandler.openUri("https://creativecommons.tankerkoenig.de") } }) {
+                Text("Schlüssel kostenlos anfordern")
+            }
+            TextInput(
+                value = vm.apiKey,
+                onValueChange = vm::onKeyChange,
+                label = "API-Schlüssel",
+                capitalization = KeyboardCapitalization.None,
+                error = vm.keyError,
+            )
+            Button(onClick = vm::saveAndCheck, enabled = vm.canSave) { Text("Speichern und prüfen") }
+            when (val s = vm.status) {
+                null -> Unit
+                KeyStatus.Checking -> Text("Schlüssel wird geprüft …", style = MaterialTheme.typography.bodyMedium)
+                KeyStatus.Removed -> Text("Schlüssel entfernt", style = MaterialTheme.typography.bodyMedium)
+                is KeyStatus.Works ->
+                    Text("Schlüssel funktioniert (${s.stationCount} Tankstellen im Testgebiet gefunden)", style = MaterialTheme.typography.bodyMedium)
+                is KeyStatus.Error ->
+                    Text(s.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            Text(
+                "Preise: Tankerkönig / MTS-K, Lizenz CC BY 4.0. Der Schlüssel bleibt auf diesem Gerät und ist nicht Teil von Backups.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionTitle("Über")
+            Text("Blechakte Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}

@@ -15,6 +15,7 @@ import de.blechakte.ui.records.InsuranceEditScreen
 import de.blechakte.ui.records.TaxEditScreen
 import de.blechakte.ui.reminders.ReminderEditScreen
 import de.blechakte.ui.search.SearchScreen
+import de.blechakte.ui.settings.SettingsScreen
 import de.blechakte.ui.vehicles.VehicleDetailScreen
 import de.blechakte.ui.vehicles.VehicleEditScreen
 import de.blechakte.ui.vehicles.VehicleListScreen
@@ -33,6 +34,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class AttachmentRoute(val attachmentId: String)
 @Serializable data class SearchRoute(val vehicleId: String? = null)
 @Serializable object ExportRoute
+@Serializable object SettingsRoute
 
 /**
  * @param openVehicleId Fahrzeug, dessen Termine geöffnet werden sollen (aus einer Benachrichtigung).
@@ -79,6 +81,7 @@ fun BlechakteNavHost(
                 onAdd = { nav.navigate(VehicleEditRoute()) },
                 onSearch = { nav.navigate(SearchRoute()) },
                 onExport = { nav.navigate(ExportRoute) },
+                onSettings = { nav.navigate(SettingsRoute) },
             )
         }
         composable<VehicleEditRoute> {
@@ -132,5 +135,6 @@ fun BlechakteNavHost(
         composable<AttachmentRoute> { AttachmentViewerScreen(onBack = back) }
         composable<SearchRoute> { SearchScreen(onBack = back, onOpenEntry = openEntry) }
         composable<ExportRoute> { ExportScreen(onBack = back) }
+        composable<SettingsRoute> { SettingsScreen(onBack = back) }
     }
 }

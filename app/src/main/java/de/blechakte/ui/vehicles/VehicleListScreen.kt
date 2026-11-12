@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -95,6 +96,7 @@ fun VehicleListScreen(
     onAdd: () -> Unit,
     onSearch: () -> Unit,
     onExport: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val vm = appViewModel { c, _ -> VehicleListViewModel(c.repository) }
     val vehicles by vm.vehicles.collectAsStateWithLifecycle()
@@ -106,6 +108,7 @@ fun VehicleListScreen(
                 actions = {
                     IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Suchen") }
                     IconButton(onClick = onExport) { Icon(Icons.Default.FileDownload, "Export und Backup") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Einstellungen") }
                 },
             )
         },
