@@ -1,10 +1,13 @@
 name: Release
 
-# Ein gepushtes Tag wie v0.1.0-alpha baut die Debug-APK und legt dazu ein GitHub-Release an.
+# Ein gepushtes Tag wie v0.1.0-alpha baut die APKs und legt dazu ein GitHub-Release an.
 # Titel und Beschreibung kommen aus dem annotierten Tag (erste Zeile = Titel, Rest = Notizen):
-#   git tag -a v0.1.0-alpha -m "Alpha 0.1" -m "Was neu ist …"
+#   git tag -a v0.1.0-alpha --cleanup=verbatim -F notizen.txt
 #   git push origin v0.1.0-alpha
 # Tags mit Bindestrich (alpha, beta, rc) werden als Vorabversion markiert.
+#
+# Signierte Release-APK (de.blechakte): nur, wenn die Secrets aus docs/SIGNATUR.md eingerichtet sind.
+# Ohne sie entsteht wie bisher nur die Debug-APK (de.blechakte.debug).
 
 on:
   push:
@@ -17,6 +20,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.BLECHAKTE_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -36,8 +41,35 @@ jobs:
             *) echo "::error::Tag $TAG passt nicht zu versionName $VERSION in app/build.gradle.kts"; exit 1 ;;
           esac
 
-      - name: Tests und Debug-APK
-        run: ./gradlew testDebugUnitTest assembleDebug --console=plain
+      - name: Signaturschlüssel bereitstellen
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BLECHAKTE_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE="$RUNNER_TEMP/blechakte-release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          echo "BLECHAKTE_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Tests und APKs
+        env:
+          BLECHAKTE_KEYSTORE_PASSWORD: ${{ secrets.BLECHAKTE_KEYSTORE_PASSWORD }}
+          BLECHAKTE_KEY_ALIAS: ${{ secrets.BLECHAKTE_KEY_ALIAS }}
+          BLECHAKTE_KEY_PASSWORD: ${{ secrets.BLECHAKTE_KEY_PASSWORD }}
+        run: |
+          TASKS="testDebugUnitTest assembleDebug"
+          [ "$HAS_SIGNING_KEY" = "true" ] && TASKS="$TASKS assembleRelease"
+          ./gradlew $TASKS --console=plain
+
+      - name: Signatur der Release-APK prüfen
+        if: env.HAS_SIGNING_KEY == 'true'
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee signer.txt
+          grep -q "Signer #1 certificate SHA-256 digest" signer.txt || { echo "::error::Release-APK ist nicht signiert"; exit 1; }
+
+      - name: Schlüssel entfernen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/blechakte-release.jks"
 
       - name: Release anlegen
         env:
@@ -48,21 +80,35 @@ jobs:
           git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
           TITLE="$(git tag -l --format='%(contents:subject)' "$TAG")"
           [ -n "$TITLE" ] || TITLE="$TAG"
+          cp app/build/outputs/apk/debug/app-debug.apk "blechakte-${TAG}-debug.apk"
+          FILES=("blechakte-${TAG}-debug.apk")
+          if [ "$HAS_SIGNING_KEY" = "true" ]; then
+            cp app/build/outputs/apk/release/app-release.apk "blechakte-${TAG}.apk"
+            FILES=("blechakte-${TAG}.apk" "${FILES[@]}")
+            FINGERPRINT="$(sed -n 's/.*certificate SHA-256 digest: //p' signer.txt | head -1)"
+          fi
           {
             git tag -l --format='%(contents:body)' "$TAG"
             echo
             echo "## Installation"
             echo
-            echo "\`blechakte-${TAG}-debug.apk\` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben). Benötigt Android 10 oder neuer."
-            echo
-            echo "Es ist eine Debug-Version (\`de.blechakte.debug\`), solange keine Release-Signatur eingerichtet ist. Spätere Debug-Versionen lassen sich darüber installieren, die Daten bleiben erhalten."
+            if [ "$HAS_SIGNING_KEY" = "true" ]; then
+              echo "\`blechakte-${TAG}.apk\` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben). Benötigt Android 10 oder neuer; die Google Play-Dienste werden für den Dokumentenscanner empfohlen."
+              echo
+              echo "Signaturzertifikat (SHA-256): \`${FINGERPRINT}\`"
+              echo
+              echo "\`blechakte-${TAG}-debug.apk\` ist die Testversion (\`de.blechakte.debug\`). Sie ist eine eigene App; Daten wechseln über Backup und Wiederherstellung."
+            else
+              echo "\`blechakte-${TAG}-debug.apk\` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben). Benötigt Android 10 oder neuer; die Google Play-Dienste werden für den Dokumentenscanner empfohlen."
+              echo
+              echo "Es ist eine Debug-Version (\`de.blechakte.debug\`), solange keine Release-Signatur eingerichtet ist. Spätere Debug-Versionen lassen sich darüber installieren, die Daten bleiben erhalten."
+            fi
           } > notes.md
-          cp app/build/outputs/apk/debug/app-debug.apk "blechakte-${TAG}-debug.apk"
           PRERELEASE=""
           case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
-          # Wurde das Release schon von Hand angelegt (z. B. auf der Webseite), nur die APK ergänzen bzw. ersetzen.
+          # Wurde das Release schon von Hand angelegt (z. B. auf der Webseite), nur die APKs ergänzen bzw. ersetzen.
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" "blechakte-${TAG}-debug.apk" --clobber
+            gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" "blechakte-${TAG}-debug.apk" --title "$TITLE" --notes-file notes.md --verify-tag $PRERELEASE
+            gh release create "$TAG" "${FILES[@]}" --title "$TITLE" --notes-file notes.md --verify-tag $PRERELEASE
           fi

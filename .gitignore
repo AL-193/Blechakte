@@ -13,6 +13,8 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.base64
 secrets.properties
 
 # Betriebssystem

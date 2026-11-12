@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
+
+/*
+ * Release-Signatur (siehe docs/SIGNATUR.md). Die Werte kommen aus Umgebungsvariablen (GitHub Actions)
+ * oder lokal aus keystore.properties im Projektordner. Beides gehört nie ins Repository.
+ * Fehlen sie, entsteht eine unsignierte Release-APK; Debug-Builds sind davon nicht betroffen.
+ */
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+
+fun signingValue(property: String, env: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "BLECHAKTE_KEYSTORE_FILE")
 
 android {
     namespace = "de.blechakte"
@@ -21,8 +37,22 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "BLECHAKTE_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "BLECHAKTE_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "BLECHAKTE_KEY_PASSWORD")
+                // v3 erlaubt später einen geordneten Schlüsseltausch (Rotation), ohne dass Nutzer neu installieren müssen.
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
