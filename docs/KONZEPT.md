@@ -1,6 +1,6 @@
 # Blechakte – Konzept
 
-Stand: 2026-11-11 (Meilensteine 1 bis 3 umgesetzt)
+Stand: 2026-11-12 (Meilensteine 1 bis 4 umgesetzt)
 
 Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
 
@@ -27,6 +27,8 @@ Der erste nutzbare Stand (MVP) umfasst Fahrzeuge, Tankungen, Kosten mit Belegfot
 | Adresse der Tankstelle per Standort (GPS) | Soll | M1 |
 | Tankstelle per Standort + aktueller Preis | Soll | M4 |
 | Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M1 |
+| Ladepreis je Ladepunkt merken und vorschlagen | Kann | M4 |
+| Widget „Schnell tanken“ | Kann | M4 |
 | Sync mit eigenem Server (Docker) | Kann | M5 |
 
 ## Architektur
@@ -75,26 +77,30 @@ Kosten, Versicherung, Steuer und Unfallkosten fließen über eine gemeinsame Sic
 
 ## Tanken per Standort
 
-Beim Öffnen von „Neue Tankung“ ermittelt die App die nächste Tankstelle und trägt den aktuellen Preis für den Kraftstoff des Fahrzeugs ein. Offen bleiben nur Liter und km-Stand; Gesamtbetrag und Strecke rechnet die App.
+Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und trägt den aktuellen Preis für den Kraftstoff des Fahrzeugs ein. Offen bleiben nur Liter und km-Stand; Gesamtbetrag und Strecke rechnet die App.
 
-**Schon in M1:** Ein Standort-Knopf im Adressfeld ermittelt einmalig den aktuellen Standort und trägt die Adresse ein („Hauptstraße 5, 10115 Berlin“). Die Standortfreigabe wird erst beim ersten Tippen erfragt; Koordinaten werden nicht gespeichert. Ohne Google-Dienste nutzt die App den Android-eigenen Standortdienst. Die Schritte 2 bis 4 (Tankstelle und Preis über Tankerkönig) folgen mit M4.
+**Seit M1:** Ein Standort-Knopf im Adressfeld ermittelt einmalig den aktuellen Standort und trägt die Adresse ein („Hauptstraße 5, 10115 Berlin“). Die Standortfreigabe wird erst beim ersten Tippen erfragt; Koordinaten werden nicht gespeichert. Ohne Google-Dienste nutzt die App den Android-eigenen Standortdienst.
+
+**Seit M4:** Im Abschnitt „Tankstelle“ steht der Knopf „Tankstelle und Preis suchen“ (Schritte 1 bis 4). Bei einer neuen Tankung startet die Suche von selbst, wenn ein Schlüssel hinterlegt und die Standortfreigabe schon erteilt ist.
 
 1. Standort einmalig abfragen (Fused Location Provider, Genauigkeit „balanced“, Berechtigung nur während der Nutzung).
-2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`).
-3. Liegt genau eine Tankstelle unter 150 m, wird sie vorausgewählt; sonst zeigt die App eine kurze Auswahlliste nach Entfernung.
-4. Preisfeld je Kraftstoff: Diesel → `diesel`, Benzin → `e5` oder `e10` (pro Fahrzeug einstellbar). Der Abrufzeitpunkt wird mitgespeichert, der Preis bleibt editierbar.
+2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`). Name, Adresse und aktueller Preis werden eingetragen.
+3. Liegt genau eine Tankstelle höchstens 150 m entfernt, wird sie vorausgewählt; sonst zeigt die App eine Liste (höchstens 6, nach Entfernung) zum Antippen.
+4. Preisfeld je Kraftstoff: Diesel-Fahrzeuge bekommen den Dieselpreis; bei Benzin, Hybrid und Plug-in-Hybrid wählt man im Formular Super E5 oder Super E10, die App merkt sich die Wahl je Fahrzeug (keine Einstellung am Fahrzeug). Der Preis bleibt änderbar. Der Abrufzeitpunkt wird nicht am Eintrag gespeichert, damit die Datenbank bei Version 2 bleibt; angezeigt wird nur „Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“.
 5. Nutzer gibt Liter und km-Stand ein. Gesamt = Liter × Preis/l, Strecke = km-Stand − letzter km-Stand.
 
 **Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
 
-Rahmenbedingungen der Tankerkönig-API (aus Erfahrung, vor Umsetzung auf der Projektseite prüfen):
+**Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
+
+Rahmenbedingungen der Tankerkönig-API (aus Erfahrung; die Projektseite war bei der Umsetzung nicht erreichbar, das Antwortformat ist daher nicht live geprüft, sondern nur mit nachgestellten Antworten getestet, und wird in der Abfrage tolerant gelesen, Preise dürfen fehlen):
 
 - Kostenloser API-Key nach Registrierung; jeder Nutzer trägt seinen eigenen Key in den Einstellungen ein, damit die App keinen gemeinsamen Key verteilt.
-- Daten stammen von der Markttransparenzstelle für Kraftstoffe (MTS-K) und stehen unter CC BY 4.0. Die App zeigt deshalb „Preise: Tankerkönig / MTS-K“ an.
-- Abfragen nur bei Bedarf, nicht im Hintergrund pollen; Ergebnisse 5 Minuten zwischenspeichern.
-- Nur Deutschland. Im Ausland oder ohne Key/Netz fällt die App auf manuelle Eingabe zurück.
+- Daten stammen von der Markttransparenzstelle für Kraftstoffe (MTS-K) und stehen unter CC BY 4.0. Die App zeigt deshalb „Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“ an.
+- Abfragen nur auf Knopfdruck bzw. beim Öffnen einer neuen Tankung, nie im Hintergrund; Ergebnisse 5 Minuten zwischengespeichert. Dafür hat die App die Berechtigung „Internet“; an Tankerkönig gehen nur Standort und Schlüssel, Belege und Daten bleiben auf dem Gerät.
+- Nur Deutschland. Im Ausland oder ohne Key/Netz/Standort fällt die App auf manuelle Eingabe zurück.
 
-Für Strom und Plug-in-Hybride gibt es keine vergleichbare freie Preisquelle. Dort werden Ladeort und €/kWh pro Ladepunkt gemerkt und beim nächsten Laden am gleichen Ort vorgeschlagen.
+**Laden (kWh):** Für Strom und Plug-in-Hybride gibt es keine vergleichbare freie Preisquelle. Die App merkt sich je Ladepunkt (Name und Adresse) den zuletzt bezahlten Preis je kWh, schlägt bekannte Ladepunkte beim Tippen des Namens vor und trägt Adresse und Preis mit ein.
 
 ## Belege und OCR
 
@@ -186,7 +192,7 @@ Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt wer
 1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
 3. **M3 – OCR (fertig, noch ohne Gerätetest):** Document Scanner, PDF lesen, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid, Suche im Belegtext. Offen: Sammlung echter, anonymisierter Belege als Prüfgrundlage; bisher sind die Testbelege nachgestellt.
-4. **M4 – Komfort:** Tankstelle und aktueller Preis per Standort (Tankerkönig), Laden für E-Autos, Widget „Schnell tanken“.
+4. **M4 – Komfort (fertig, noch ohne Gerätetest):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Einstellungsseite für den Schlüssel, Ladepreis je Ladepunkt, Widget „Schnell tanken“ (2×1; ein Tipp öffnet das Tankformular des zuletzt getankten Fahrzeugs, ohne Tankung des ersten, ohne Fahrzeug die App). Offen: Das Antwortformat von Tankerkönig ist nicht gegen die echte Schnittstelle geprüft; Widget, Standort und Preisabruf sind nicht auf einem Gerät getestet.
 5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 
 ## Entscheidungen

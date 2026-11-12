@@ -4,6 +4,13 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-12 | Versionsnummer 0.4.0 für den Stand mit Meilenstein 4, ohne neues Datenbankschema | Alles Neue (Schlüssel, Sorte, Ladepreise) lässt sich ohne neue Spalten ablegen; Backups bleiben bei Datenbankversion 2. |
+| 2026-11-12 | Sorte Super E5/E10 wird im Formular gewählt und je Fahrzeug gemerkt, nicht am Fahrzeug eingestellt | Die Wahl wechselt mal, und eine Fahrzeug-Einstellung bräuchte ein neues Feld; die zuletzt gewählte Sorte reicht als Vorschlag. Diesel-Fahrzeuge brauchen keine Wahl. |
+| 2026-11-12 | Tankerkönig-Schlüssel in den App-Einstellungen des Geräts statt in der Datenbank | Er ist ein persönlicher Zugang und gehört nicht in Datenbank oder Backup-Dateien, die man weitergibt oder auf einen Server importiert. Folge: Nach einer Wiederherstellung wird er neu eingetragen. |
+| 2026-11-12 | Abrufzeitpunkt des Preises wird nicht am Eintrag gespeichert | Spart eine Datenbank-Umstellung; der Preis bleibt änderbar und zählt als Eingabe. Die Anzeige „Stand HH:mm“ gilt nur für den Abruf auf dem Bildschirm. |
+| 2026-11-12 | Preisabruf mit `HttpURLConnection`, ohne zusätzliche Netzwerk-Bibliothek | Es gibt nur eine einfache Abfrage auf Knopfdruck; eine Bibliothek brächte Größe und Abhängigkeiten ohne Nutzen. Die Antwort wird tolerant gelesen (Preise können fehlen). |
+| 2026-11-12 | Widget „Schnell tanken“ ohne Fahrzeugauswahl (zuletzt getanktes Fahrzeug) und ohne Glance, klassisch mit `AppWidgetProvider`/`RemoteViews` | Ein Tipp soll genügen, ohne Auswahldialog je Widget; ohne Tankung gilt das erste Fahrzeug. Glance wäre eine zusätzliche Bibliothek für ein einzelnes Widget mit einem Knopf. |
+| 2026-11-12 | Ladepunkt-Preis aus den bisherigen Ladungen abgeleitet statt eigener Tabelle | Name, Adresse und Preis stehen schon an den Ladungen; der letzte Preis je Ladepunkt lässt sich daraus lesen, ohne Schema und ohne doppelte Pflege. |
 | 2026-11-11 | Versionsnummer 0.3.0 für den Stand mit Meilenstein 3 | Kein neues Datenbankschema (das Feld für den Belegtext gab es schon); Backups bleiben bei Datenbankversion 2. |
 | 2026-11-11 | Suche im Belegtext weiter ohne FTS-Index | Der Text hängt am Beleg und wird mit der ohnehin geladenen Liste durchsucht; bei privaten Datenmengen reicht das. Ein Index wäre eine Schemaänderung ohne spürbaren Gewinn. |
 | 2026-11-11 | Erkannte Werte werden vorgeschlagen, nicht automatisch eingetragen | Die Karte zeigt, was gelesen wurde und was unsicher ist; so überschreibt die Erkennung nie unbemerkt eine Eingabe. |
