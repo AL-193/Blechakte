@@ -38,14 +38,17 @@ fun EditScaffold(
     onDelete: (() -> Unit)? = null,
     deleteTitle: String = "Eintrag löschen?",
     deleteText: String = "Der Eintrag und seine Belege werden gelöscht.",
+    /** Ungespeicherte Eingaben: Zurück fragt dann nach, ob sie verworfen werden sollen. */
+    hasChanges: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    val leave = rememberLeaveGuard(hasChanges, onBack)
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
                     if (onDelete != null) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Löschen") }
                     TextButton(onClick = onSave, enabled = saveEnabled) { Text("Speichern") }

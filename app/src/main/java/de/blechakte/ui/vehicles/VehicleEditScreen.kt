@@ -39,10 +39,12 @@ import de.blechakte.ui.VehicleEditRoute
 import de.blechakte.ui.common.ConfirmDialog
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
+import de.blechakte.ui.common.rememberLeaveGuard
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -73,6 +75,8 @@ class VehicleEditViewModel(private val repository: BlechakteRepository, handle: 
 
     var form by mutableStateOf(VehicleForm())
         private set
+    private val baseline = FormBaseline<VehicleForm> { it.copy(showErrors = false) }
+    val hasChanges: Boolean get() = baseline.differs(form)
 
     init {
         if (vehicleId != null) {
@@ -95,7 +99,10 @@ class VehicleEditViewModel(private val repository: BlechakteRepository, handle: 
                         purchasePrice = v.purchasePriceCents?.let(Formats::centsPlain).orEmpty(),
                     )
                 }
+                baseline.set(form)
             }
+        } else {
+            baseline.set(form)
         }
     }
 
@@ -147,12 +154,13 @@ fun VehicleEditScreen(onBack: () -> Unit, onSaved: (String) -> Unit, onDeleted: 
     val vm = appViewModel { c, h -> VehicleEditViewModel(c.repository, h) }
     val f = vm.form
     var confirmDelete by remember { mutableStateOf(false) }
+    val leave = rememberLeaveGuard(vm.hasChanges, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (vm.isNew) "Neues Fahrzeug" else "Fahrzeug bearbeiten") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
                     if (!vm.isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Löschen") }
                     TextButton(onClick = { vm.save(onSaved) }) { Text("Speichern") }

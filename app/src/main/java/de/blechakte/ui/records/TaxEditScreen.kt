@@ -25,6 +25,7 @@ import de.blechakte.domain.Formats
 import de.blechakte.ui.TaxEditRoute
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.EditScaffold
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.TextInput
@@ -59,6 +60,7 @@ class TaxEditViewModel(
 
     var form by mutableStateOf(TaxForm())
         private set
+    private val baseline = FormBaseline<TaxForm> { it.copy(showErrors = false) }
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val notice = TaxNoticeParser.parse(rows)
         attachments.suggestion = OcrSuggestion(notice.fields()) { apply(notice) }
@@ -90,8 +92,11 @@ class TaxEditViewModel(
                     )
                 }
             }
+            baseline.set(form)
         }
     }
+
+    val hasChanges: Boolean get() = baseline.differs(form) || attachments.hasChanges
 
     private fun apply(n: TaxNotice) = update {
         copy(
@@ -153,6 +158,7 @@ fun TaxEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
         saveEnabled = !vm.attachments.busy,
         onDelete = if (vm.isNew) null else ({ vm.delete(onBack) }),
         deleteTitle = "Kfz-Steuer löschen?",
+        hasChanges = vm.hasChanges,
     ) {
         AttachmentSection(vm.attachments, onOpenAttachment)
         SectionTitle("Bescheid")

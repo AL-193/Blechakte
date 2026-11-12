@@ -39,6 +39,7 @@ import de.blechakte.ui.common.AddressLocator
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.EditScaffold
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.LocationAddressField
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
@@ -82,6 +83,7 @@ class AccidentEditViewModel(
 
     var form by mutableStateOf(AccidentForm())
         private set
+    private val baseline = FormBaseline<AccidentForm>()
     /** Rechnungen, die diesem Unfall zugeordnet sind. */
     var costs by mutableStateOf<List<CostEntryEntity>>(emptyList())
         private set
@@ -115,10 +117,15 @@ class AccidentEditViewModel(
                         note = a.note,
                     )
                 }
+                baseline.set(form)
             }
             viewModelScope.launch { repository.costsOfAccident(accidentId).collect { costs = it } }
+        } else {
+            baseline.set(form)
         }
     }
+
+    val hasChanges: Boolean get() = baseline.differs(form) || attachments.hasChanges
 
     fun update(change: AccidentForm.() -> AccidentForm) {
         form = form.change()
@@ -182,6 +189,7 @@ fun AccidentEditScreen(
         onDelete = if (vm.isNew) null else ({ vm.delete(onBack) }),
         deleteTitle = "Unfall löschen?",
         deleteText = "Der Unfall und seine Belege werden gelöscht. Zugeordnete Rechnungen bleiben als normale Kosten erhalten.",
+        hasChanges = vm.hasChanges,
     ) {
         DateInput(f.date, { d -> d?.let { vm.update { copy(date = it) } } }, "Datum")
         LocationAddressField(f.location, { vm.update { copy(location = it) } }, "Unfallort", vm.addressLocator)

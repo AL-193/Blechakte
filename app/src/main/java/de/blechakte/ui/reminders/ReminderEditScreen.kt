@@ -23,6 +23,7 @@ import de.blechakte.ui.ReminderEditRoute
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.EditScaffold
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.TextInput
@@ -57,6 +58,7 @@ class ReminderEditViewModel(
 
     var form by mutableStateOf(ReminderForm())
         private set
+    private val baseline = FormBaseline<ReminderForm> { it.copy(showErrors = false) }
     var currentKm by mutableStateOf<Int?>(null)
         private set
 
@@ -76,8 +78,11 @@ class ReminderEditViewModel(
                     note = r.note,
                 )
             }
+            baseline.set(form)
         }
     }
+
+    val hasChanges: Boolean get() = baseline.differs(form)
 
     fun update(change: ReminderForm.() -> ReminderForm) {
         form = form.change()
@@ -138,6 +143,7 @@ fun ReminderEditScreen(onBack: () -> Unit) {
         onSave = { vm.save(onBack) },
         onDelete = if (vm.isNew) null else ({ vm.delete(onBack) }),
         deleteTitle = "Termin löschen?",
+        hasChanges = vm.hasChanges,
         deleteText = "Der Termin wird gelöscht.",
     ) {
         Dropdown(f.type, ReminderType.entries, "Art", { it.label }, vm::setType)

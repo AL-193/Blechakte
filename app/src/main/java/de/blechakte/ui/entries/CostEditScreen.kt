@@ -52,11 +52,13 @@ import de.blechakte.ui.CostEditRoute
 import de.blechakte.ui.common.ConfirmDialog
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.Suggestions
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
+import de.blechakte.ui.common.rememberLeaveGuard
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.roundToLong
@@ -99,6 +101,8 @@ class CostEditViewModel(
 
     var form by mutableStateOf(CostForm())
         private set
+    private val baseline = FormBaseline<CostForm> { it.copy(showErrors = false) }
+    val hasChanges: Boolean get() = baseline.differs(form) || attachments.hasChanges
     var knownProviders by mutableStateOf<List<String>>(emptyList())
         private set
     /** Unfälle des Fahrzeugs, denen die Rechnung zugeordnet werden kann. */
@@ -117,29 +121,32 @@ class CostEditViewModel(
         viewModelScope.launch {
             knownProviders = repository.knownProviders()
             accidents = repository.accidentsOf(route.vehicleId)
-            val entry = route.entryId?.let { repository.getCost(it) } ?: return@launch
-            original = entry
-            attachments.existing = repository.attachmentsOf(entry.id)
-            form = CostForm(
-                date = entry.date,
-                category = entry.category,
-                provider = entry.provider,
-                execution = entry.execution,
-                accidentId = entry.accidentId,
-                odometer = entry.odometerKm?.toString().orEmpty(),
-                total = Formats.centsPlain(entry.totalCents),
-                vat = entry.vatCents?.let(Formats::centsPlain).orEmpty(),
-                note = entry.note,
-                items = repository.lineItems(entry.id).map {
-                    LineItemForm(
-                        id = it.id,
-                        description = it.description,
-                        partNumber = it.partNumber,
-                        quantity = Formats.decimal(it.quantity, if (it.quantity % 1.0 == 0.0) 0 else 2),
-                        total = Formats.centsPlain(it.totalCents),
-                    )
-                },
-            )
+            val entry = route.entryId?.let { repository.getCost(it) }
+            if (entry != null) {
+                original = entry
+                attachments.existing = repository.attachmentsOf(entry.id)
+                form = CostForm(
+                    date = entry.date,
+                    category = entry.category,
+                    provider = entry.provider,
+                    execution = entry.execution,
+                    accidentId = entry.accidentId,
+                    odometer = entry.odometerKm?.toString().orEmpty(),
+                    total = Formats.centsPlain(entry.totalCents),
+                    vat = entry.vatCents?.let(Formats::centsPlain).orEmpty(),
+                    note = entry.note,
+                    items = repository.lineItems(entry.id).map {
+                        LineItemForm(
+                            id = it.id,
+                            description = it.description,
+                            partNumber = it.partNumber,
+                            quantity = Formats.decimal(it.quantity, if (it.quantity % 1.0 == 0.0) 0 else 2),
+                            total = Formats.centsPlain(it.totalCents),
+                        )
+                    },
+                )
+            }
+            baseline.set(form)
         }
     }
 
@@ -244,12 +251,13 @@ fun CostEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
     val vm = appViewModel { c, h -> CostEditViewModel(c.repository, c.attachmentStore, c.textRecognizer, h) }
     val f = vm.form
     var confirmDelete by remember { mutableStateOf(false) }
+    val leave = rememberLeaveGuard(vm.hasChanges, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (vm.isNew) "Kosten erfassen" else "Kosten bearbeiten") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
                     if (!vm.isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Löschen") }
                     TextButton(onClick = { vm.save(onBack) }, enabled = !vm.attachments.busy) { Text("Speichern") }

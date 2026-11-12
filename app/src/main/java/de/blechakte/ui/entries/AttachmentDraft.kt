@@ -96,6 +96,9 @@ class AttachmentDraft(
     var suggestion by mutableStateOf<OcrSuggestion?>(null)
 
     val readsText: Boolean get() = suggestsValues
+
+    /** Belege hinzugefügt, entfernt oder noch in Arbeit: Verlassen ohne Speichern würde sie verwerfen. */
+    val hasChanges: Boolean get() = staged.isNotEmpty() || removed.isNotEmpty() || busy
     private var pending = 0
     private val rowsByFile = mutableMapOf<String, List<String>>()
 

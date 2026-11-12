@@ -27,6 +27,7 @@ import de.blechakte.ui.InsuranceEditRoute
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.EditScaffold
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.Suggestions
@@ -71,6 +72,7 @@ class InsuranceEditViewModel(
 
     var form by mutableStateOf(InsuranceForm())
         private set
+    private val baseline = FormBaseline<InsuranceForm> { it.copy(showErrors = false) }
     var knownInsurers by mutableStateOf<List<String>>(emptyList())
         private set
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
@@ -97,8 +99,11 @@ class InsuranceEditViewModel(
                     )
                 }
             }
+            baseline.set(form)
         }
     }
+
+    val hasChanges: Boolean get() = baseline.differs(form) || attachments.hasChanges
 
     private fun InsuranceEntity.toForm(remind: Boolean, premium: String) = InsuranceForm(
         insurer = insurer,
@@ -189,6 +194,7 @@ fun InsuranceEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) 
         onDelete = if (vm.isNew) null else ({ vm.delete(onBack) }),
         deleteTitle = "Versicherung löschen?",
         deleteText = "Der Eintrag, seine Belege und der Termin zur Kündigungsfrist werden gelöscht.",
+        hasChanges = vm.hasChanges,
     ) {
         AttachmentSection(vm.attachments, onOpenAttachment)
         SectionTitle("Vertrag")

@@ -65,12 +65,14 @@ import de.blechakte.ui.common.ConfirmDialog
 import de.blechakte.ui.common.LocationAddressField
 import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
+import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.Suggestions
 import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
+import de.blechakte.ui.common.rememberLeaveGuard
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -129,6 +131,8 @@ class FuelEditViewModel(
         private set
     var form by mutableStateOf(FuelForm())
         private set
+    private val baseline = FormBaseline<FuelForm> { it.copy(showErrors = false) }
+    val hasChanges: Boolean get() = baseline.differs(form) || attachments.hasChanges
     /** Letzter bekannter km-Stand für Strecken-Eingabe und Plausibilitätsprüfung. */
     var previousOdometer by mutableStateOf<Int?>(null)
         private set
@@ -153,6 +157,7 @@ class FuelEditViewModel(
             chargingPoints = repository.knownChargingPoints()
             grade = v?.let { StationChoice.defaultGrade(it.fuelType, settings.fuelGrade(it.id)) }
             val entry = route.entryId?.let { repository.getFuel(it) }
+            var autoSearch = false
             if (entry != null) {
                 original = entry
                 attachments.existing = repository.attachmentsOf(entry.id)
@@ -185,9 +190,17 @@ class FuelEditViewModel(
                     excludeFromCosts = lastCard?.let { repository.lastExcludeForCard(it) } ?: false,
                 )
                 // Nur mit Schlüssel und bereits erteilter Standortfreigabe von selbst suchen.
-                if (form.unit == EnergyUnit.LITER && grade != null && settings.tankerkoenigApiKey.isNotBlank() &&
+                autoSearch = form.unit == EnergyUnit.LITER && grade != null && settings.tankerkoenigApiKey.isNotBlank() &&
                     location.hasPermission()
-                ) searchStation()
+            }
+            baseline.set(form)
+            // Die selbsttätig gefundene Tankstelle ist keine Eingabe: Zurück soll dafür nicht nachfragen.
+            if (autoSearch) {
+                finder.search { station ->
+                    val untouched = !baseline.differs(form)
+                    applyStation(station)
+                    if (untouched) baseline.set(form)
+                }
             }
         }
     }
@@ -385,12 +398,13 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.any { it }) vm.searchStation() else vm.finder.message = StationFinder.NO_PERMISSION
     }
+    val leave = rememberLeaveGuard(vm.hasChanges, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(if (vm.isNew) "Tankung erfassen" else "Tankung bearbeiten") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
+                navigationIcon = { IconButton(onClick = leave) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") } },
                 actions = {
                     if (!vm.isNew) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Löschen") }
                     TextButton(onClick = { vm.save(onBack) }, enabled = !vm.attachments.busy) { Text("Speichern") }
