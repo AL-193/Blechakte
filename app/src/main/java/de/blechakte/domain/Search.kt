@@ -22,7 +22,7 @@ data class SearchFilter(
 object Search {
     /** Filtert Einträge; leere Filterfelder schränken nicht ein. Ergebnis neueste zuerst. */
     fun apply(entries: List<LedgerEntry>, filter: SearchFilter): List<LedgerEntry> {
-        val words = filter.text.lowercase().split(' ').filter { it.isNotBlank() }
+        val words = fold(filter.text).split(' ').filter { it.isNotBlank() }
         return entries.filter { e ->
             (filter.vehicleIds.isEmpty() || e.vehicleId in filter.vehicleIds) &&
                 (filter.from == null || !e.date.isBefore(filter.from)) &&
@@ -39,8 +39,22 @@ object Search {
         }.sortedWith(compareByDescending<LedgerEntry> { it.date }.thenByDescending { it.odometerKm ?: 0 })
     }
 
-    private fun haystack(e: LedgerEntry): String = listOf(
-        e.title, e.note, e.fuelCard, e.categoryLabel, e.lineItemsText,
-        e.attachmentNames.joinToString(" "), e.attachmentText, Formats.centsPlain(e.amountCents),
-    ).joinToString(" ").lowercase()
+    private fun haystack(e: LedgerEntry): String = fold(
+        listOf(
+            e.title, e.note, e.fuelCard, e.categoryLabel, e.lineItemsText,
+            e.attachmentNames.joinToString(" "), e.attachmentText, Formats.centsPlain(e.amountCents),
+        ).joinToString(" "),
+    )
+
+    /** Akzentzeichen außer dem Trema der Umlaute (U+0308): „öl“ soll weiter nicht „Volltankung“ finden. */
+    private val marks = Regex("""[\p{Mn}&&[^\x{0308}]]+""")
+
+    /**
+     * Kleinschreibung ohne fremde Akzente. Die Texterkennung liest auf Fotos gern „SCHRAUBE“ als „SČHRAUBE“;
+     * gesucht wird trotzdem „Schraube“. Umlaute bleiben Umlaute.
+     */
+    fun fold(text: String): String {
+        val stripped = marks.replace(java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD), "")
+        return java.text.Normalizer.normalize(stripped, java.text.Normalizer.Form.NFC)
+    }
 }
