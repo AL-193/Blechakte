@@ -6,12 +6,15 @@ import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.BlechakteDatabase
 import de.blechakte.data.export.ExportService
 import de.blechakte.data.files.AttachmentStore
+import de.blechakte.data.fuelprice.FuelPriceService
+import de.blechakte.data.fuelprice.TankerkoenigClient
 import de.blechakte.data.location.LocationService
 import de.blechakte.data.ocr.MlKitTextRecognizer
 import de.blechakte.data.ocr.OcrBackfillWorker
 import de.blechakte.data.ocr.TextRecognizer
 import de.blechakte.data.reminders.ReminderNotifier
 import de.blechakte.data.reminders.ReminderWorker
+import de.blechakte.data.settings.AppSettings
 
 /** Hält die app-weiten Objekte. Bewusst ohne DI-Framework: wenige Abhängigkeiten, schneller Build. */
 class BlechakteApp : Application() {
@@ -42,4 +45,9 @@ class AppContainer(app: Application) {
 
     /** Texterkennung für Belege; in Tests durch eine Attrappe ersetzbar. */
     var textRecognizer: TextRecognizer = MlKitTextRecognizer(app)
+
+    val settings = AppSettings(app)
+
+    /** Tankstellensuche mit Preisen; in Tests durch eine Attrappe ersetzbar. */
+    var fuelPriceService: FuelPriceService = TankerkoenigClient(settings)
 }

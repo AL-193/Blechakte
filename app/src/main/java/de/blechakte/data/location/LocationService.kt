@@ -40,22 +40,40 @@ class LocationService(private val context: Context) {
         data object NoAddress : Result
     }
 
+    sealed interface Position {
+        data class Found(val latitude: Double, val longitude: Double, val approximate: Boolean) : Position
+        data object NoPermission : Position
+        data object LocationOff : Position
+        data object NoFix : Position
+    }
+
     fun hasPermission(): Boolean = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     suspend fun currentAddress(): Result {
-        if (!hasPermission()) return Result.NoPermission
-        val manager = context.getSystemService(LocationManager::class.java)
-        if (manager == null || !LocationManagerCompat.isLocationEnabled(manager)) return Result.LocationOff
-        val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
-        val location = withTimeoutOrNull(TIMEOUT_MS) { locate(manager, precise) } ?: return Result.NoFix
-        val address = reverseGeocode(location) ?: return Result.NoAddress
-        return Result.Found(address, approximate = !precise)
+        val position = when (val p = currentPosition()) {
+            is Position.Found -> p
+            Position.NoPermission -> return Result.NoPermission
+            Position.LocationOff -> return Result.LocationOff
+            Position.NoFix -> return Result.NoFix
+        }
+        val address = reverseGeocode(position.latitude, position.longitude) ?: return Result.NoAddress
+        return Result.Found(address, position.approximate)
     }
 
-    @SuppressLint("MissingPermission") // in currentAddress() geprüft
+    /** Einmalige Positionsbestimmung; die Koordinaten werden nirgends gespeichert. */
+    suspend fun currentPosition(): Position {
+        if (!hasPermission()) return Position.NoPermission
+        val manager = context.getSystemService(LocationManager::class.java)
+        if (manager == null || !LocationManagerCompat.isLocationEnabled(manager)) return Position.LocationOff
+        val precise = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val location = withTimeoutOrNull(TIMEOUT_MS) { locate(manager, precise) } ?: return Position.NoFix
+        return Position.Found(location.latitude, location.longitude, approximate = !precise)
+    }
+
+    @SuppressLint("MissingPermission") // in currentPosition() geprüft
     private suspend fun locate(manager: LocationManager, precise: Boolean): Location? {
         val hasPlayServices = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
         if (hasPlayServices) {
@@ -88,13 +106,13 @@ class LocationService(private val context: Context) {
         }
     }
 
-    private suspend fun reverseGeocode(location: Location): String? {
+    private suspend fun reverseGeocode(latitude: Double, longitude: Double): String? {
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(context, Locale.GERMANY)
         val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             withTimeoutOrNull(TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
-                    geocoder.getFromLocation(location.latitude, location.longitude, 1, object : Geocoder.GeocodeListener {
+                    geocoder.getFromLocation(latitude, longitude, 1, object : Geocoder.GeocodeListener {
                         override fun onGeocode(addresses: MutableList<Address>) = cont.resume(addresses.firstOrNull())
                         override fun onError(errorMessage: String?) = cont.resume(null)
                     })
@@ -103,7 +121,7 @@ class LocationService(private val context: Context) {
         } else {
             withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION")
-                runCatching { geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull() }.getOrNull()
+                runCatching { geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull() }.getOrNull()
             }
         }
         return address?.let {
