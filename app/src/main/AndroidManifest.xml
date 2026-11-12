@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- Nur für den Preisabruf bei Tankerkönig, auf Knopfdruck im Tankformular. Belege und Daten bleiben auf dem Gerät. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Benachrichtigungen für fällige Termine (ab Android 13 nur mit Zustimmung). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
