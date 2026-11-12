@@ -1,5 +1,6 @@
 package de.blechakte.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -133,12 +134,23 @@ data class AttachmentEntity(
     val mimeType: String,
     val sizeBytes: Long,
     val sha256: String,
-    /** Wird mit M3 (Texterkennung) befüllt und ist dann durchsuchbar. */
+    /** Per Texterkennung gelesener Text, durchsuchbar. null = (noch) nicht gelesen, "" = gelesen, aber kein Text. */
     val ocrText: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
-)
+    /** Seit Datenbankversion 3: gescheiterte Leseversuche. Nach [MAX_OCR_ATTEMPTS] gibt die App auf und zeigt einen Hinweis. */
+    @ColumnInfo(defaultValue = "0")
+    val ocrAttempts: Int = 0,
+) {
+    /** Texterkennung endgültig gescheitert: kein Text und keine automatischen Versuche mehr. */
+    val ocrFailed: Boolean get() = ocrText == null && ocrAttempts >= MAX_OCR_ATTEMPTS
+
+    companion object {
+        /** Erster Versuch beim Anhängen, zweiter beim nächsten App-Start im Hintergrund. */
+        const val MAX_OCR_ATTEMPTS = 2
+    }
+}
 
 // --- Seit Datenbankversion 2 (Meilenstein 2) ---
 

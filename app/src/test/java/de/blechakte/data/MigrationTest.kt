@@ -33,9 +33,12 @@ import java.util.zip.ZipOutputStream
 class MigrationTest {
     private val app = ApplicationProvider.getApplicationContext<BlechakteApp>()
 
-    private fun createV1Database(file: File) {
+    private fun createV1Database(file: File) = createDatabase(file, version = 1)
+
+    /** Baut eine leere Datenbank im Schema der Version [version] und füllt sie mit Beispieldaten aus Version 0.1. */
+    private fun createDatabase(file: File, version: Int, extra: (SQLiteDatabase) -> Unit = {}) {
         val schema = Json.parseToJsonElement(
-            File("schemas/de.blechakte.data.db.BlechakteDatabase/1.json").readText(),
+            File("schemas/de.blechakte.data.db.BlechakteDatabase/$version.json").readText(),
         ).jsonObject.getValue("database").jsonObject
         file.parentFile!!.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -47,7 +50,7 @@ class MigrationTest {
                 }
             }
             schema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
-            db.version = 1
+            db.version = version
 
             db.insert("vehicle", null, ContentValues().apply {
                 put("id", "v1"); put("nickname", "Bulli"); put("licensePlate", "B-AB 123"); put("vin", "")
@@ -75,11 +78,12 @@ class MigrationTest {
                 put("displayName", "Rechnung.jpg"); put("mimeType", "image/jpeg"); put("sizeBytes", 3L); put("sha256", "x")
                 put("createdAt", 1L); put("updatedAt", 1L)
             })
+            extra(db)
         }
     }
 
     private suspend fun assertV1DataPresent(db: BlechakteDatabase) {
-        assertEquals(2, db.openHelper.readableDatabase.version)
+        assertEquals(3, db.openHelper.readableDatabase.version)
         assertEquals(listOf("Bulli"), db.vehicles().observeAll().first().map { it.nickname })
         val fuel = db.fuel().observeAll().first().single()
         assertEquals("UTA", fuel.fuelCard)
@@ -103,6 +107,27 @@ class MigrationTest {
         assertV1DataPresent(app.container.database)
         val ledger = app.container.repository.ledger.first()
         assertEquals(setOf("f1", "c1"), ledger.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `Update von Datenbankversion 2 behaelt Belegtexte und zaehlt Fehlversuche ab null`() = runBlocking {
+        createDatabase(app.getDatabasePath(BlechakteDatabase.FILE_NAME), version = 2) { db ->
+            db.insert("attachment", null, ContentValues().apply {
+                put("id", "a2"); put("ownerType", "FUEL"); put("ownerId", "f1"); put("fileName", "a2.jpg")
+                put("displayName", "Tankbeleg.jpg"); put("mimeType", "image/jpeg"); put("sizeBytes", 3L); put("sha256", "y")
+                put("ocrText", "Aral Diesel 60,00 EUR"); put("createdAt", 2L); put("updatedAt", 2L)
+            })
+        }
+        val db = app.container.database
+        assertEquals(3, db.openHelper.readableDatabase.version)
+        val byId = db.attachments().all().associateBy { it.id }
+        assertEquals("Aral Diesel 60,00 EUR", byId.getValue("a2").ocrText)
+        assertEquals(0, byId.getValue("a2").ocrAttempts)
+        // Der Beleg ohne Text bekommt nach dem Update seine normalen Leseversuche, ohne Hinweis.
+        assertNull(byId.getValue("a1").ocrText)
+        assertEquals(0, byId.getValue("a1").ocrAttempts)
+        assertTrue(app.container.repository.attachmentsWithoutOcrText().any { it.id == "a1" })
+        assertTrue(app.container.repository.ledger.first().none { it.ocrFailed })
     }
 
     @Test

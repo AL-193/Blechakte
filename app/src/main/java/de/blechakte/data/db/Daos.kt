@@ -153,9 +153,12 @@ interface AttachmentDao {
     @Insert
     suspend fun insert(attachment: AttachmentEntity)
 
-    /** Belege, die noch nie durch die Texterkennung gelaufen sind (aus Versionen vor 0.3). */
-    @Query("SELECT * FROM attachment WHERE deletedAt IS NULL AND ocrText IS NULL ORDER BY createdAt")
-    suspend fun withoutOcrText(): List<AttachmentEntity>
+    /** Belege ohne gelesenen Text, die noch einen automatischen Versuch haben (ältere Versionen, gescheiterte Versuche). */
+    @Query("SELECT * FROM attachment WHERE deletedAt IS NULL AND ocrText IS NULL AND ocrAttempts < :maxAttempts ORDER BY createdAt")
+    suspend fun withoutOcrText(maxAttempts: Int = AttachmentEntity.MAX_OCR_ATTEMPTS): List<AttachmentEntity>
+
+    @Query("UPDATE attachment SET ocrAttempts = ocrAttempts + 1, updatedAt = :now WHERE id = :id")
+    suspend fun recordOcrFailure(id: String, now: Long)
 
     @Query("UPDATE attachment SET ocrText = :text, updatedAt = :now WHERE id = :id")
     suspend fun setOcrText(id: String, text: String, now: Long)
