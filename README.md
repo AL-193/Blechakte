@@ -118,7 +118,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 - [ ] Test auf neueren Android-Versionen und mit weiteren Testern.
 - [ ] Tankerkönig-Suche mit eigenem Schlüssel im Alltag geprüft.
 - [x] Hinweis in der App, wenn die Texterkennung eines Belegs scheitert (Version 0.5).
-- [ ] Hinweis in der App, wenn auf GitHub eine neuere Version liegt.
+- [ ] Hinweis in der App, wenn auf GitHub eine neuere Version liegt. Kommt zusammen mit der Veröffentlichung des Repositorys, weil die App ein privates Repository ohne Zugangsschlüssel nicht abfragen kann.
 - [ ] Überarbeitete Dokumentation für ein öffentliches Repository: Was ist Blechakte, für wen, Screenshots, Installation, Mitmachen, Lizenz.
 
 Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, und das Backup-Format bleibt abwärtskompatibel.
