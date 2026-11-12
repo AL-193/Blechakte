@@ -92,6 +92,7 @@ class BlechakteRepository(
         val attachmentNames = attachments.groupBy({ it.ownerId }, { it.displayName })
         val attachmentText = attachments.filter { !it.ocrText.isNullOrBlank() }
             .groupBy({ it.ownerId }, { it.ocrText.orEmpty() }).mapValues { it.value.joinToString("\n") }
+        val ocrFailed = attachments.filter { it.ocrFailed }.map { it.ownerId }.toSet()
         val itemsByEntry = items.groupBy { it.costEntryId }
         val entries = fuel.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
             costs.map { it.toLedger(itemsByEntry[it.id].orEmpty(), attachmentNames[it.id].orEmpty()) } +
@@ -99,8 +100,14 @@ class BlechakteRepository(
             taxes.map { it.toLedger(attachmentNames[it.id].orEmpty()) } +
             accidents.flatMap { it.toLedger(attachmentNames[it.id].orEmpty()) }
         // Erstattungen teilen sich die ID mit ihrem Unfall nicht; der Belegtext hängt am Eintrag mit der Besitzer-ID.
-        entries.map { e -> attachmentText[e.id]?.let { e.copy(attachmentText = it) } ?: e }
+        entries.map { e ->
+            e.copy(attachmentText = attachmentText[e.id] ?: e.attachmentText, ocrFailed = e.id in ocrFailed)
+        }
     }
+
+    /** IDs der Belege, bei denen die Texterkennung endgültig gescheitert ist (für den Hinweis im Formular). */
+    val ocrFailedAttachmentIds: Flow<Set<String>> =
+        attachmentDao.observeAll().map { list -> list.filter { it.ocrFailed }.map { it.id }.toSet() }
 
     fun ledger(vehicleId: String): Flow<List<LedgerEntry>> =
         ledger.map { list -> list.filter { it.vehicleId == vehicleId } }
@@ -308,6 +315,13 @@ class BlechakteRepository(
     suspend fun setOcrText(attachmentId: String, text: String) =
         attachmentDao.setOcrText(attachmentId, text, System.currentTimeMillis())
 
+    /** Ein gescheiterter Leseversuch; nach [AttachmentEntity.MAX_OCR_ATTEMPTS] zeigt die App einen Hinweis. */
+    suspend fun recordOcrFailure(attachmentId: String) =
+        attachmentDao.recordOcrFailure(attachmentId, System.currentTimeMillis())
+
+    /** Hinweis ausblenden: Der Beleg gilt als gelesen, ohne Text. */
+    suspend fun dismissOcrFailure(attachmentId: String) = setOcrText(attachmentId, "")
+
     private suspend fun saveWithAttachments(
         ownerType: OwnerType,
         ownerId: String,
@@ -329,6 +343,7 @@ class BlechakteRepository(
                 sizeBytes = staged.sizeBytes,
                 sha256 = staged.sha256,
                 ocrText = staged.ocrText,
+                ocrAttempts = if (staged.ocrFailed) 1 else 0,
                 createdAt = now,
             )
         }

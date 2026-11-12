@@ -17,6 +17,8 @@ import androidx.lifecycle.lifecycleScope
 import de.blechakte.data.reminders.ReminderNotifier
 import de.blechakte.ui.BlechakteNavHost
 import de.blechakte.ui.entries.LocalAttachmentFiles
+import de.blechakte.ui.entries.LocalOcrFailedAttachments
+import androidx.compose.runtime.collectAsState
 import de.blechakte.ui.theme.BlechakteTheme
 import de.blechakte.widget.FuelWidget
 import kotlinx.coroutines.launch
@@ -48,7 +50,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { container.reminderNotifier.check() }
         setContent {
             BlechakteTheme {
-                CompositionLocalProvider(LocalAttachmentFiles provides repository::fileOf) {
+                val ocrFailed by repository.ocrFailedAttachmentIds.collectAsState(initial = emptySet())
+                CompositionLocalProvider(
+                    LocalAttachmentFiles provides repository::fileOf,
+                    LocalOcrFailedAttachments provides ocrFailed,
+                ) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         BlechakteNavHost(
                             openVehicleId = openVehicleId,

@@ -11,7 +11,9 @@ import androidx.compose.material3.TextButton
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import android.util.Log
 import de.blechakte.data.ocr.TextRecognizer
+import kotlinx.coroutines.CancellationException
 import de.blechakte.data.ocr.toOcrText
 import de.blechakte.domain.ocr.OcrField
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -155,10 +158,18 @@ class AttachmentDraft(
             return
         }
         reading = true
-        val rows = runCatching { recognizer.recognize(item.file, item.mimeType) }.getOrElse { emptyList() }
+        val rows = try {
+            recognizer.recognize(item.file, item.mimeType)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Nicht als „kein Text“ speichern: Der Beleg wird beim nächsten App-Start erneut gelesen.
+            Log.w("Blechakte", "Texterkennung fehlgeschlagen", e)
+            null
+        }
         reading = pending > 1
-        staged = staged + item.copy(ocrText = rows.toOcrText())
-        rowsByFile[item.file.absolutePath] = rows
+        staged = staged + if (rows == null) item.copy(ocrFailed = true) else item.copy(ocrText = rows.toOcrText())
+        rowsByFile[item.file.absolutePath] = rows.orEmpty()
         if (suggestsValues) onText(staged.flatMap { rowsByFile[it.file.absolutePath].orEmpty() })
     }
 }
@@ -222,6 +233,23 @@ fun AttachmentSection(draft: AttachmentDraft, onOpen: (String) -> Unit) {
 
     val visibleExisting = draft.existing.filter { it.id !in draft.removed }
     val fileOf = LocalAttachmentFiles.current
+    val ocrFailed = LocalOcrFailedAttachments.current
+    val failedCount = visibleExisting.count { it.id in ocrFailed }
+    if (failedCount > 0) {
+        Text(
+            if (failedCount == 1) "Der Text eines Belegs konnte nicht gelesen werden. Beleg antippen, um es erneut zu versuchen oder den Hinweis auszublenden."
+            else "Der Text von $failedCount Belegen konnte nicht gelesen werden. Beleg antippen, um es erneut zu versuchen oder den Hinweis auszublenden.",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+    if (draft.staged.any { it.ocrFailed }) {
+        Text(
+            "Der Text eines neuen Belegs konnte nicht gelesen werden. Die App versucht es beim nächsten Start noch einmal.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     if (visibleExisting.isNotEmpty() || draft.staged.isNotEmpty()) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             items(visibleExisting, key = { it.id }) { a ->
@@ -231,6 +259,7 @@ fun AttachmentSection(draft: AttachmentDraft, onOpen: (String) -> Unit) {
                     isPdf = a.mimeType == "application/pdf",
                     onClick = { onOpen(a.id) },
                     onRemove = { draft.removeExisting(a.id) },
+                    ocrFailed = a.id in ocrFailed,
                 )
             }
             items(draft.staged, key = { it.file.absolutePath }) { s ->
@@ -307,6 +336,7 @@ private fun Thumbnail(
     isPdf: Boolean,
     onClick: (() -> Unit)?,
     onRemove: () -> Unit,
+    ocrFailed: Boolean = false,
 ) {
     val shape = RoundedCornerShape(8.dp)
     Box(Modifier.size(width = 96.dp, height = 112.dp)) {
@@ -336,6 +366,18 @@ private fun Thumbnail(
                 )
             }
         }
+        if (ocrFailed) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+            ) {
+                Icon(
+                    Icons.Default.Warning, "Text nicht gelesen", Modifier.padding(2.dp).size(16.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
         IconButton(onClick = onRemove, modifier = Modifier.align(Alignment.TopEnd).size(28.dp)) {
             Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)) {
                 Icon(Icons.Default.Close, "Beleg entfernen", Modifier.padding(2.dp).size(18.dp))
@@ -345,6 +387,9 @@ private fun Thumbnail(
 }
 
 /** Liefert die Datei zu einem gespeicherten Beleg (wird in MainActivity bereitgestellt). */
+/** IDs der Belege, bei denen die Texterkennung endgültig gescheitert ist; ändert sich live mit der Datenbank. */
+val LocalOcrFailedAttachments = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
 val LocalAttachmentFiles = androidx.compose.runtime.staticCompositionLocalOf<(AttachmentEntity) -> File> {
     error("LocalAttachmentFiles nicht gesetzt")
 }

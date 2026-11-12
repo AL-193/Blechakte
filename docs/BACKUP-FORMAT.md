@@ -2,7 +2,7 @@
 
 Das Backup der App ist eine feste, versionierte Schnittstelle. Die App liest es bei der Wiederherstellung, der selbst gehostete Server (M5) muss es ebenfalls importieren können: So lässt sich jederzeit von „nur lokal“ auf „mit Server“ umsteigen, ohne Daten zu verlieren.
 
-Stand: Format 1, Datenbankversion 2 (seit App-Version 0.2.0; Version 0.1 schrieb Datenbankversion 1). Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
+Stand: Format 1, Datenbankversion 3 (seit App-Version 0.5.0; 0.2 bis 0.4 schrieben Datenbankversion 2, Version 0.1 Datenbankversion 1). Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
 
 ## Datei
 
@@ -28,7 +28,7 @@ Weitere Einträge werden beim Import ignoriert. Einträge unter `attachments/` d
 ```json
 {
   "format": 1,
-  "databaseVersion": 2,
+  "databaseVersion": 3,
   "createdAt": "2026-11-11T20:58:12.345Z",
   "appVersion": "0.2.0"
 }
@@ -49,6 +49,7 @@ SQLite, erzeugt von Room. Die Room-interne Tabelle `room_master_table` wird beim
 | --- | --- | --- |
 | 1 | 0.1 | `vehicle`, `fuel_entry`, `cost_entry`, `cost_line_item`, `attachment` |
 | 2 | 0.2 | zusätzlich `insurance`, `vehicle_tax`, `accident`, `reminder`; neue Spalte `cost_entry.accidentId` (UUID des zugeordneten Unfalls oder NULL) |
+| 3 | 0.5 | neue Spalte `attachment.ocrAttempts` (INTEGER, Standard 0): gescheiterte Leseversuche der Texterkennung |
 
 Hinweise zu Version 2:
 
@@ -57,6 +58,7 @@ Hinweise zu Version 2:
 - `attachment.ownerType` kennt zusätzlich `INSURANCE`, `TAX` und `ACCIDENT`.
 - `reminder.doneAt` (Zeitstempel) markiert erledigte Termine; `reminder.sourceId` verweist auf den Eintrag, aus dem ein Termin automatisch entstand (Kündigungsfrist einer Versicherung).
 - `attachment.ocrText` enthält seit App-Version 0.3 den per Texterkennung gelesenen Text des Belegs (Zeilen mit `\n` getrennt). NULL = noch nicht gelesen, leer = nichts erkannt. Das Schema ist dafür unverändert.
+- Seit Version 3: `attachment.ocrAttempts` zählt gescheiterte Leseversuche. `ocrText` NULL mit `ocrAttempts` ≥ 2 heißt „Texterkennung endgültig gescheitert“; die App zeigt dann einen Hinweis. Blendet der Nutzer ihn aus, wird `ocrText` leer gesetzt. Ein Server-Import kann den Wert übernehmen; für den Sync ist er ohne Bedeutung.
 - `reminder.notifiedStage` merkt sich nur, ob dieses Gerät schon benachrichtigt hat. Ein Server-Import kann den Wert übernehmen oder auf 0 setzen; für den Sync ist er ohne Bedeutung.
 
 | Datentyp | Speicherung |
@@ -103,7 +105,7 @@ Ein falsches Passwort zeigt sich daran, dass schon der erste Block die GCM-Prüf
 
 ## Versionierung
 
-- Die App liest Backups mit `format` = 1 und einer `databaseVersion` bis zu ihrer eigenen; neuere lehnt sie mit einem Hinweis auf ein App-Update ab. Ältere Datenbanken werden beim ersten Öffnen nach der Wiederherstellung migriert (`MigrationTest` prüft das für Version 1).
+- Die App liest Backups mit `format` = 1 und einer `databaseVersion` bis zu ihrer eigenen; neuere lehnt sie mit einem Hinweis auf ein App-Update ab. Ältere Datenbanken werden beim ersten Öffnen nach der Wiederherstellung migriert (`MigrationTest` prüft das für Version 1 und 2).
 - Ändert sich das Datenbankschema, steigt `databaseVersion`, und es gibt eine Room-Migration. Das Format des Containers bleibt dabei gleich.
 - `format` steigt nur bei einer inkompatiblen Änderung des Containers. Alte Formate müssen weiterhin gelesen werden können.
 

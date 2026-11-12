@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.CarCrash
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Shield
@@ -341,6 +342,9 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
                 color = if (entry.excludeFromCosts) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (entry.ocrFailed) {
+                    Icon(Icons.Default.Warning, "Beleg nicht gelesen", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                }
                 if (entry.attachmentNames.isNotEmpty()) {
                     Icon(Icons.Default.AttachFile, "Mit Beleg", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

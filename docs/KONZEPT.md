@@ -86,7 +86,7 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 1. Standort einmalig abfragen (Fused Location Provider, Genauigkeit „balanced“, Berechtigung nur während der Nutzung).
 2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`). Name, Adresse und aktueller Preis werden eingetragen.
 3. Liegt genau eine Tankstelle höchstens 150 m entfernt, wird sie vorausgewählt; sonst zeigt die App eine Liste (höchstens 6, nach Entfernung) zum Antippen.
-4. Preisfeld je Kraftstoff: Diesel-Fahrzeuge bekommen den Dieselpreis; bei Benzin, Hybrid und Plug-in-Hybrid wählt man im Formular Super E5 oder Super E10, die App merkt sich die Wahl je Fahrzeug (keine Einstellung am Fahrzeug). Der Preis bleibt änderbar. Der Abrufzeitpunkt wird nicht am Eintrag gespeichert, damit die Datenbank bei Version 2 bleibt; angezeigt wird nur „Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“.
+4. Preisfeld je Kraftstoff: Diesel-Fahrzeuge bekommen den Dieselpreis; bei Benzin, Hybrid und Plug-in-Hybrid wählt man im Formular Super E5 oder Super E10, die App merkt sich die Wahl je Fahrzeug (keine Einstellung am Fahrzeug). Der Preis bleibt änderbar. Der Abrufzeitpunkt wird nicht am Eintrag gespeichert, um dafür keine Datenbank-Umstellung zu brauchen; angezeigt wird nur „Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“.
 5. Nutzer gibt Liter und km-Stand ein. Gesamt = Liter × Preis/l, Strecke = km-Stand − letzter km-Stand.
 
 **Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
@@ -114,6 +114,7 @@ Ablauf:
 3. Die erkannten Textstücke werden anhand ihrer Lage zu Belegzeilen zusammengesetzt (schiefe Fotos werden dabei zurückgedreht) und an den Parser der Belegart gegeben; die Belegart ergibt sich aus dem Formular.
 4. Der Parser liefert die Felder und merkt an, welche unsicher sind. Das Formular zeigt eine Karte „Aus dem Beleg gelesen“; übernommen wird erst auf Knopfdruck, unsichere Werte sind markiert und werden danach als „Bitte prüfen“ genannt.
 5. Der gelesene Text bleibt am Beleg, ist in der Beleganzeige einsehbar und wird von der Suche durchsucht. Belege aus älteren Versionen liest die App einmalig im Hintergrund nach.
+6. Scheitert die Texterkennung (technischer Fehler, nicht „kein Text gefunden“), versucht die App es beim nächsten Start im Hintergrund noch einmal. Scheitert auch das, bekommt der Eintrag in der Zeitleiste und der Beleg im Formular ein Warnsymbol. In der Beleganzeige stehen dann „Erneut lesen“ und „Hinweis ausblenden“; ausblenden gilt dauerhaft für diesen Beleg. Gezählt wird in `attachment.ocrAttempts` (Datenbankversion 3).
 
 | Belegart | Ausgelesene Felder | Erkennung |
 | --- | --- | --- |

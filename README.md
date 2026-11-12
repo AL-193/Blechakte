@@ -78,7 +78,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 | Sprache / UI | Kotlin 2.2, Jetpack Compose, Material 3 (dynamische Farben ab Android 12) |
 | Build | Gradle 8.14, Android Gradle Plugin 8.13, compileSdk 36 |
 | Architektur | UI → ViewModel → Repository → Room/Dateien; Abhängigkeiten über einen schlanken `AppContainer` statt DI-Framework |
-| Lokale Daten | Room (SQLite, Schema-Version 2 mit Migration), Belege als Dateien im App-Speicher |
+| Lokale Daten | Room (SQLite, Schema-Version 3 mit Migrationen), Belege als Dateien im App-Speicher |
 | Hintergrund | WorkManager prüft zweimal täglich auf fällige Termine |
 | Tests | JUnit für Fachlogik, Robolectric + Compose-Test für den Durchklick-Test |
 | Texterkennung | ML Kit Text Recognition (Modell in der App) und Document Scanner, auf dem Gerät; PDFs werden gerendert und gelesen; eigene Regeln je Belegart |
@@ -117,7 +117,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 - [ ] Umzug von der Testversion per Backup und Wiederherstellung beschrieben und geprüft.
 - [ ] Test auf neueren Android-Versionen und mit weiteren Testern.
 - [ ] Tankerkönig-Suche mit eigenem Schlüssel im Alltag geprüft.
-- [ ] Hinweis in der App, wenn die Texterkennung eines Belegs scheitert.
+- [x] Hinweis in der App, wenn die Texterkennung eines Belegs scheitert (Version 0.5).
 - [ ] Hinweis in der App, wenn auf GitHub eine neuere Version liegt.
 - [ ] Überarbeitete Dokumentation für ein öffentliches Repository: Was ist Blechakte, für wen, Screenshots, Installation, Mitmachen, Lizenz.
 

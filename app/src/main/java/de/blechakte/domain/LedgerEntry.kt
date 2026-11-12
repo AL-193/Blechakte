@@ -37,6 +37,8 @@ data class LedgerEntry(
     val attachmentNames: List<String> = emptyList(),
     /** Per Texterkennung gelesener Text aller Belege des Eintrags, nur für die Suche. */
     val attachmentText: String = "",
+    /** Bei mindestens einem Beleg ist die Texterkennung endgültig gescheitert. */
+    val ocrFailed: Boolean = false,
     /** Zugehöriger Unfall: bei zugeordneten Kosten, Erstattungen und dem Unfall selbst. */
     val accidentId: String? = null,
 ) {

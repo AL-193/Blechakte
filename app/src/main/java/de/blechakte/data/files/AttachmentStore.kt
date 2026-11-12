@@ -30,6 +30,8 @@ class AttachmentStore(private val context: Context) {
         val sha256: String,
         /** Per Texterkennung gelesener Text; null = (noch) nicht gelesen. */
         val ocrText: String? = null,
+        /** Die Texterkennung ist an diesem Beleg gescheitert; beim nächsten App-Start wird es erneut versucht. */
+        val ocrFailed: Boolean = false,
     )
 
     /** Kopiert eine vom Nutzer gewählte Datei (Bild oder PDF) in den Zwischenspeicher. */

@@ -5,7 +5,11 @@ import androidx.test.core.app.ApplicationProvider
 import de.blechakte.BlechakteApp
 import de.blechakte.data.db.FuelEntryEntity
 import de.blechakte.data.db.VehicleEntity
+import de.blechakte.data.ocr.OcrBackfillWorker
 import de.blechakte.data.ocr.TextRecognizer
+import kotlinx.coroutines.CoroutineScope
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import de.blechakte.domain.EnergyUnit
 import de.blechakte.domain.FuelType
 import de.blechakte.domain.Search
@@ -67,6 +71,71 @@ class OcrFlowTest {
         // Die Suche findet ein Wort, das nur auf dem Beleg steht.
         val hits = Search.apply(repository.ledger.first(), SearchFilter(text = "payback"))
         assertEquals(listOf(entry.id), hits.map { it.id })
+    }
+
+    /** Texterkennung, die die ersten [failures] Aufrufe scheitert und danach [rows] liefert. */
+    private class FlakyRecognizer(private val failures: Int, private val rows: List<String>) : TextRecognizer {
+        var calls = 0
+        override suspend fun recognize(file: File, mimeType: String): List<String> {
+            calls++
+            if (calls <= failures) throw IllegalStateException("Modell nicht verfügbar")
+            return rows
+        }
+    }
+
+    private suspend fun CoroutineScope.saveWithReceipt(recognizer: TextRecognizer, name: String): FuelEntryEntity {
+        val vehicle = VehicleEntity(nickname = name, fuelType = FuelType.DIESEL)
+        repository.saveVehicle(vehicle)
+        val scan = File(app.cacheDir, "$name.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val draft = AttachmentDraft(app.container.attachmentStore, this, recognizer)
+        draft.addScan(Uri.fromFile(scan))
+        while (draft.busy || draft.staged.isEmpty()) delay(10)
+        val entry = FuelEntryEntity(
+            vehicleId = vehicle.id, date = LocalDate.of(2026, 1, 7), odometerKm = 100, unit = EnergyUnit.LITER, quantity = 1.0, totalCents = 1,
+        )
+        repository.saveFuel(entry, draft.staged, emptySet())
+        return entry
+    }
+
+    private suspend fun ocrFailed(entryId: String) = repository.ledger.first().single { it.id == entryId }.ocrFailed
+
+    @Test
+    fun `Gescheiterte Texterkennung - zweiter Versuch beim Start, dann Hinweis, ausblenden`() = runBlocking {
+        val broken = FlakyRecognizer(failures = Int.MAX_VALUE, rows = emptyList())
+        val entry = saveWithReceipt(broken, "Kaputt")
+
+        // Erster Versuch beim Anhängen gescheitert: nicht als „kein Text“ gespeichert, noch kein Hinweis.
+        val saved = repository.attachmentsOf(entry.id).single()
+        assertNull(saved.ocrText)
+        assertEquals(1, saved.ocrAttempts)
+        assertFalse(ocrFailed(entry.id))
+
+        // Zweiter Versuch beim nächsten Start scheitert auch: jetzt Hinweis, und keine weiteren Versuche.
+        OcrBackfillWorker.readMissingText(repository, broken)
+        assertTrue(ocrFailed(entry.id))
+        assertTrue(saved.id in repository.ocrFailedAttachmentIds.first())
+        val calls = broken.calls
+        OcrBackfillWorker.readMissingText(repository, broken)
+        assertEquals(calls, broken.calls)
+
+        // Hinweis ausblenden: Beleg gilt als gelesen ohne Text, Hinweis verschwindet dauerhaft.
+        repository.dismissOcrFailure(saved.id)
+        assertFalse(ocrFailed(entry.id))
+        assertEquals("", repository.attachmentsOf(entry.id).single().ocrText)
+        assertTrue(repository.attachmentsWithoutOcrText().none { it.id == saved.id })
+    }
+
+    @Test
+    fun `Klappt der zweite Versuch, gibt es keinen Hinweis und der Text ist durchsuchbar`() = runBlocking {
+        val flaky = FlakyRecognizer(failures = 1, rows = listOf("Werkstatt Muster", "Bremsbelag 89,00 EUR"))
+        val entry = saveWithReceipt(flaky, "Wackelig")
+        assertNull(repository.attachmentsOf(entry.id).single().ocrText)
+
+        OcrBackfillWorker.readMissingText(repository, flaky)
+
+        assertEquals("Werkstatt Muster\nBremsbelag 89,00 EUR", repository.attachmentsOf(entry.id).single().ocrText)
+        assertFalse(ocrFailed(entry.id))
+        assertEquals(listOf(entry.id), Search.apply(repository.ledger.first(), SearchFilter(text = "bremsbelag")).map { it.id })
     }
 
     @Test

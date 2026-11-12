@@ -1,5 +1,14 @@
 package de.blechakte.ui.attachments
 
+import android.util.Log
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.data.ocr.toOcrText
+import kotlinx.coroutines.CancellationException
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
@@ -69,18 +78,60 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class AttachmentViewModel(private val repository: BlechakteRepository, handle: SavedStateHandle) : ViewModel() {
+class AttachmentViewModel(
+    private val repository: BlechakteRepository,
+    private val recognizer: TextRecognizer,
+    handle: SavedStateHandle,
+) : ViewModel() {
+    private val attachmentId = handle.toRoute<AttachmentRoute>().attachmentId
     var attachment by mutableStateOf<AttachmentEntity?>(null)
         private set
     var file by mutableStateOf<File?>(null)
         private set
+    /** Die Texterkennung läuft gerade auf Wunsch erneut. */
+    var reading by mutableStateOf(false)
+        private set
+    var message by mutableStateOf<String?>(null)
 
     init {
+        viewModelScope.launch { reload() }
+    }
+
+    private suspend fun reload() {
+        repository.attachment(attachmentId)?.let {
+            attachment = it
+            file = repository.fileOf(it)
+        }
+    }
+
+    /** Liest den Beleg jetzt noch einmal. Gelingt es, verschwindet der Hinweis; sonst bleibt er stehen. */
+    fun retryOcr() {
+        val a = attachment ?: return
+        val f = file ?: return
+        if (reading) return
+        reading = true
         viewModelScope.launch {
-            repository.attachment(handle.toRoute<AttachmentRoute>().attachmentId)?.let {
-                attachment = it
-                file = repository.fileOf(it)
+            message = try {
+                val text = recognizer.recognize(f, a.mimeType).toOcrText()
+                repository.setOcrText(a.id, text)
+                if (text.isBlank()) "Gelesen, aber kein Text gefunden." else "Text gelesen."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Blechakte", "Texterkennung fehlgeschlagen", e)
+                "Der Text konnte wieder nicht gelesen werden."
             }
+            reload()
+            reading = false
+        }
+    }
+
+    /** Hinweis dauerhaft ausblenden: Der Beleg gilt als gelesen, ohne Text. */
+    fun dismissOcrFailure() {
+        val a = attachment ?: return
+        viewModelScope.launch {
+            repository.dismissOcrFailure(a.id)
+            reload()
         }
     }
 }
@@ -88,7 +139,7 @@ class AttachmentViewModel(private val repository: BlechakteRepository, handle: S
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttachmentViewerScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, h -> AttachmentViewModel(c.repository, h) }
+    val vm = appViewModel { c, h -> AttachmentViewModel(c.repository, c.textRecognizer, h) }
     val attachment = vm.attachment
     val file = vm.file
     var showText by remember { mutableStateOf(false) }
@@ -108,18 +159,77 @@ fun AttachmentViewerScreen(onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when {
-                attachment == null || file == null -> Unit
-                !file.exists() -> Text("Die Datei des Belegs fehlt.", Modifier.padding(16.dp))
-                attachment.mimeType == "application/pdf" -> PdfView(file)
-                else -> ZoomableImage(file, attachment.displayName)
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (attachment != null && (attachment.ocrFailed || vm.reading || vm.message != null)) {
+                OcrFailureCard(
+                    failed = attachment.ocrFailed,
+                    reading = vm.reading,
+                    message = vm.message,
+                    onRetry = vm::retryOcr,
+                    onDismiss = vm::dismissOcrFailure,
+                    onClose = { vm.message = null },
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    attachment == null || file == null -> Unit
+                    !file.exists() -> Text("Die Datei des Belegs fehlt.", Modifier.padding(16.dp))
+                    attachment.mimeType == "application/pdf" -> PdfView(file)
+                    else -> ZoomableImage(file, attachment.displayName)
+                }
             }
         }
     }
 
     if (showText) {
         OcrTextSheet(attachment?.ocrText, onDismiss = { showText = false })
+    }
+}
+
+/** Hinweis, wenn die Texterkennung an diesem Beleg gescheitert ist, mit „Erneut lesen“ und „Hinweis ausblenden“. */
+@Composable
+private fun OcrFailureCard(
+    failed: Boolean,
+    reading: Boolean,
+    message: String?,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (failed) {
+                Text("Text nicht gelesen", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Die Texterkennung ist an diesem Beleg zweimal gescheitert. Ohne Text findet die Suche ihn nicht. " +
+                        "Ist das Bild unscharf oder enthält es keinen Text, kannst du den Hinweis ausblenden.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (reading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (failed) {
+                    // Auf der roten Karte in deren Textfarbe, sonst ist der Kontrast zu schwach.
+                    val onCard = MaterialTheme.colorScheme.onErrorContainer
+                    TextButton(onClick = onDismiss, enabled = !reading, colors = ButtonDefaults.textButtonColors(contentColor = onCard)) {
+                        Text("Hinweis ausblenden")
+                    }
+                    Button(
+                        onClick = onRetry,
+                        enabled = !reading,
+                        colors = ButtonDefaults.buttonColors(containerColor = onCard, contentColor = MaterialTheme.colorScheme.errorContainer),
+                    ) { Text("Erneut lesen") }
+                } else if (!reading) {
+                    TextButton(onClick = onClose) { Text("OK") }
+                }
+            }
+        }
     }
 }
 
