@@ -33,7 +33,7 @@ Die APK liegt danach unter `app/build/outputs/apk/debug/`. Der Oberflächentest 
 
 ## Tankerkönig-Schlüssel einrichten
 
-Kurz: Schlüssel auf https://creativecommons.tankerkoenig.de anfordern, in der App **Zahnrad → API-Schlüssel** einfügen, **Speichern und prüfen**. Die ausführliche Anleitung mit Screenshots, Datenübertragung und Fehlermeldungen steht in [docs/TANKERKOENIG.md](docs/TANKERKOENIG.md).
+Die Suche nach Tankstelle und Preis ist freiwillig; ohne Schlüssel fragt die App nichts ab und schlägt beim Tippen Tankstellen aus früheren Tankungen vor. Mit Schlüssel: auf https://creativecommons.tankerkoenig.de anfordern, in der App **Zahnrad → API-Schlüssel** einfügen, **Speichern und prüfen**. Die automatische Suche beim Öffnen einer Tankung lässt sich dort abschalten. Die ausführliche Anleitung mit Screenshots, Datenübertragung und Fehlermeldungen steht in [docs/TANKERKOENIG.md](docs/TANKERKOENIG.md).
 
 Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups. Ohne Schlüssel, Netz oder Standort bleibt die Eingabe von Hand.
 

@@ -144,6 +144,27 @@ class FuelEditViewModel(
     /** Bekannte Ladepunkte mit zuletzt bezahltem Preis (nur für Einheit kWh). */
     var chargingPoints by mutableStateOf<List<ChargingPoint>>(emptyList())
         private set
+    /** Bekannte Tankstellen aus früheren Tankungen in Litern (Name und Adresse, ohne Preis). */
+    var knownStations by mutableStateOf<List<ChargingPoint>>(emptyList())
+        private set
+
+    /** Die Tankerkönig-Suche ist nur mit eigenem Schlüssel verfügbar; ohne ihn wird nichts abgefragt. */
+    val hasPriceKey: Boolean get() = settings.tankerkoenigApiKey.isNotBlank()
+
+    /** Vorschläge für das Namensfeld bei Litern: Name, bei mehrdeutigen Namen mit Ort. */
+    val stationSuggestions: Map<String, ChargingPoint> get() {
+        val byName = knownStations.groupBy { it.stationName.trim().lowercase() }
+        val result = LinkedHashMap<String, ChargingPoint>()
+        // knownStations ist nach Datum absteigend sortiert: Bei gleichem Etikett gewinnt die neueste Tankung.
+        knownStations.forEach { s ->
+            val ambiguous = (byName[s.stationName.trim().lowercase()]?.size ?: 0) > 1
+            // „Hauptstr. 3, 10115 Berlin“ → „Berlin“; ohne Komma die ganze Angabe.
+            val place = s.stationAddress.substringAfterLast(", ").trim().replace(POSTAL_PREFIX, "")
+            val label = if (ambiguous && place.isNotEmpty()) "${s.stationName}, $place" else s.stationName
+            result.putIfAbsent(label, s)
+        }
+        return result
+    }
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val receipt = FuelReceiptParser.parse(rows)
         attachments.suggestion = OcrSuggestion(receipt.fields()) { apply(receipt) }
@@ -155,6 +176,7 @@ class FuelEditViewModel(
             vehicle = v
             knownCards = repository.knownFuelCards()
             chargingPoints = repository.knownChargingPoints()
+            knownStations = repository.knownFuelStations()
             grade = v?.let { StationChoice.defaultGrade(it.fuelType, settings.fuelGrade(it.id)) }
             val entry = route.entryId?.let { repository.getFuel(it) }
             var autoSearch = false
@@ -190,7 +212,7 @@ class FuelEditViewModel(
                     excludeFromCosts = lastCard?.let { repository.lastExcludeForCard(it) } ?: false,
                 )
                 // Nur mit Schlüssel und bereits erteilter Standortfreigabe von selbst suchen.
-                autoSearch = form.unit == EnergyUnit.LITER && grade != null && settings.tankerkoenigApiKey.isNotBlank() &&
+                autoSearch = form.unit == EnergyUnit.LITER && grade != null && hasPriceKey && settings.autoStationSearch &&
                     location.hasPermission()
             }
             baseline.set(form)
@@ -261,6 +283,12 @@ class FuelEditViewModel(
     }
 
     /** Übernimmt einen bekannten Ladepunkt; der letzte Preis nur, wenn das Preisfeld noch leer ist. */
+    /** Übernimmt eine bekannte Tankstelle: Name und Adresse, nicht den Preis (der ändert sich täglich). */
+    fun pickKnownStation(label: String) {
+        val station = stationSuggestions[label] ?: return
+        update { copy(station = station.stationName, address = station.stationAddress.ifBlank { address }) }
+    }
+
     fun pickChargingPoint(name: String) {
         val point = chargingPoints.firstOrNull { it.stationName == name } ?: return
         update {
@@ -470,13 +498,17 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             )
 
             SectionTitle(if (f.unit == EnergyUnit.KWH) "Ladepunkt" else "Tankstelle")
-            if (f.unit == EnergyUnit.LITER && grades.isNotEmpty()) {
+            if (f.unit == EnergyUnit.LITER && grades.isNotEmpty() && vm.hasPriceKey) {
                 StationSearch(vm, grades) {
                     if (vm.addressLocator.hasPermission()) vm.searchStation() else permission.launch(LOCATION_PERMISSIONS)
                 }
             }
             TextInput(f.station, { vm.update { copy(station = it) } }, "Name, z. B. Aral")
-            if (f.unit == EnergyUnit.KWH) Suggestions(f.station, vm.chargingPoints.map { it.stationName }.distinct(), vm::pickChargingPoint)
+            if (f.unit == EnergyUnit.KWH) {
+                Suggestions(f.station, vm.chargingPoints.map { it.stationName }.distinct(), vm::pickChargingPoint)
+            } else {
+                Suggestions(f.station, vm.stationSuggestions.keys.toList(), vm::pickKnownStation)
+            }
             LocationAddressField(f.address, { vm.update { copy(address = it) } }, "Adresse", vm.addressLocator)
 
             SectionTitle("Bezahlung")
@@ -519,6 +551,9 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
 }
 
 private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** Vorangestellte Postleitzahl einer Ortsangabe („10115 Berlin“ → „Berlin“). */
+private val POSTAL_PREFIX = Regex("""^\d{5}\s+""")
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Suchknopf, Sortenwahl und Trefferliste der Tankstellensuche. */

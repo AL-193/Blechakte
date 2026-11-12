@@ -1,6 +1,6 @@
 # Tankstelle und Preis mit Tankerkönig
 
-Mit einem eigenen, kostenlosen Schlüssel von Tankerkönig schlägt Blechakte beim Tanken die nächste Tankstelle und den aktuellen Preis vor. Ohne Schlüssel funktioniert alles andere genauso; Tankstelle und Preis tippt man dann selbst ein.
+Mit einem eigenen, kostenlosen Schlüssel von Tankerkönig schlägt Blechakte beim Tanken die nächste Tankstelle und den aktuellen Preis vor. Die Funktion ist **freiwillig**: Ohne Schlüssel fragt die App nichts bei Tankerkönig ab, und im Tankformular gibt es keinen Suchknopf. Den Namen tippt man dann selbst; die App schlägt dabei Tankstellen aus früheren Tankungen vor und übernimmt Name und Adresse. Die Adresse lässt sich außerdem über den Standort-Knopf im Adressfeld eintragen.
 
 Die Preise stammen von der Markttransparenzstelle für Kraftstoffe (MTS-K) und werden von Tankerkönig unter der Lizenz CC BY 4.0 bereitgestellt.
 
@@ -19,12 +19,12 @@ Hinweise von Tankerkönig:
 
 ## 2. Schlüssel eintragen
 
-| 1. Zahnrad oben rechts auf der Startseite | 2. Schlüssel einfügen, „Speichern und prüfen“ | 3. Beim Tanken: „Tankstelle und Preis suchen“ |
+| 1. Zahnrad oben rechts auf der Startseite | 2. Schlüssel einfügen, „Speichern und prüfen“ | 3. Mit Schlüssel beim Tanken: „Tankstelle und Preis suchen“ |
 | --- | --- | --- |
 | ![Startseite](screenshots/20_tk_startseite.png) | ![Einstellungen](screenshots/21_tk_einstellungen.png) | ![Tankformular](screenshots/22_tk_tankformular.png) |
 
 1. Auf der Startseite oben rechts das **Zahnrad** antippen.
-2. Unter **Kraftstoffpreise (Tankerkönig)** den Schlüssel in das Feld **API-Schlüssel** einfügen (am besten aus der E-Mail kopieren, nicht abtippen).
+2. Unter **Tankstellensuche (optional)** den Schlüssel in das Feld **API-Schlüssel** einfügen (am besten aus der E-Mail kopieren, nicht abtippen).
 3. **Speichern und prüfen** antippen. Die App fragt einmal Tankstellen in einem festen Testgebiet ab (Berlin-Mitte, nicht dein Standort). Erscheint „Schlüssel funktioniert“, ist alles eingerichtet.
 
 Zum Entfernen das Feld leeren und erneut **Speichern und prüfen** antippen.
@@ -36,7 +36,7 @@ Der Schlüssel liegt nur in den Einstellungen dieses Geräts. Er ist **nicht Tei
 - In einer neuen Tankung **Tankstelle und Preis suchen** antippen. Beim ersten Mal fragt Android nach der Standortfreigabe; „Nur während der Nutzung der App“ genügt.
 - Liegt genau eine Tankstelle näher als 150 m, wird sie mit Name, Adresse und Preis eingetragen. Sonst erscheint eine Liste der Tankstellen im Umkreis von 1 km.
 - Bei Benzinern lässt sich zwischen Super E5 und Super E10 wechseln; die App merkt sich die Wahl je Fahrzeug. Diesel-Fahrzeuge bekommen den Dieselpreis.
-- Sind Schlüssel und Standortfreigabe vorhanden, sucht die App beim Öffnen einer neuen Tankung von selbst einmal.
+- Sind Schlüssel und Standortfreigabe vorhanden, sucht die App beim Öffnen einer neuen Tankung von selbst einmal. Das lässt sich in den Einstellungen mit **Beim Öffnen einer Tankung automatisch suchen** abschalten; dann sucht die App nur noch, wenn du den Knopf antippst.
 - Der Preis bleibt änderbar. Unter dem Feld steht, von wann er ist („Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“).
 
 ## Was dabei übertragen wird

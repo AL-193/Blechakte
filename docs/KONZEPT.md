@@ -81,7 +81,7 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 
 **Seit M1:** Ein Standort-Knopf im Adressfeld ermittelt einmalig den aktuellen Standort und trägt die Adresse ein („Hauptstraße 5, 10115 Berlin“). Die Standortfreigabe wird erst beim ersten Tippen erfragt; Koordinaten werden nicht gespeichert. Ohne Google-Dienste nutzt die App den Android-eigenen Standortdienst.
 
-**Seit M4:** Im Abschnitt „Tankstelle“ steht der Knopf „Tankstelle und Preis suchen“ (Schritte 1 bis 4). Bei einer neuen Tankung startet die Suche von selbst, wenn ein Schlüssel hinterlegt und die Standortfreigabe schon erteilt ist.
+**Seit M4:** Im Abschnitt „Tankstelle“ steht der Knopf „Tankstelle und Preis suchen“ (Schritte 1 bis 4), aber nur mit hinterlegtem Schlüssel; ohne Schlüssel fragt die App nichts ab (seit 0.5). Bei einer neuen Tankung startet die Suche von selbst, wenn ein Schlüssel hinterlegt, die Standortfreigabe schon erteilt und der Schalter „Beim Öffnen einer Tankung automatisch suchen“ an ist (Standard: an). Unabhängig davon schlägt das Namensfeld Tankstellen aus früheren Tankungen vor; Antippen übernimmt Name und Adresse, nicht den Preis. Gleiche Namen an verschiedenen Orten erscheinen mit Ort („Aral, Leipzig“).
 
 1. Standort einmalig abfragen (Fused Location Provider, Genauigkeit „balanced“, Berechtigung nur während der Nutzung).
 2. Tankstellen im Umkreis von 1 km bei der Tankerkönig-API abfragen (`list.php`, Parameter `lat`, `lng`, `rad`, `type`, `sort=dist`). Name, Adresse und aktueller Preis werden eingetragen.
@@ -91,7 +91,7 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 
 **Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
 
-**Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
+**Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt im Abschnitt „Tankstellensuche (optional)“ den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Darunter schaltet „Beim Öffnen einer Tankung automatisch suchen“ die selbsttätige Suche ab. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
 
 Rahmenbedingungen der Tankerkönig-API (im November 2026 auf der Projektseite geprüft; das Antwortformat von `list.php` ist gegen die echte Schnittstelle abgeglichen und wird tolerant gelesen, Preise dürfen fehlen; Anleitung für Nutzer in [TANKERKOENIG.md](TANKERKOENIG.md)):
 

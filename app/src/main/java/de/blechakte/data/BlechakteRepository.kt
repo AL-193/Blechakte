@@ -124,6 +124,10 @@ class BlechakteRepository(
     suspend fun knownFuelCards(): List<String> = fuelDao.knownFuelCards()
 
     /** Bekannte Ladepunkte (Name + Adresse) mit dem Preis der jeweils neuesten Ladung. */
+    /** Bekannte Tankstellen (Name + Adresse) aus früheren Tankungen in Litern, neueste zuerst. Der Preis wird nicht vorgeschlagen. */
+    suspend fun knownFuelStations(): List<ChargingPoint> =
+        fuelDao.fuelStationEntries().distinctBy { it.stationName.trim().lowercase() to it.stationAddress.trim().lowercase() }
+
     suspend fun knownChargingPoints(): List<ChargingPoint> =
         fuelDao.chargingEntries().distinctBy { it.stationName to it.stationAddress }
 

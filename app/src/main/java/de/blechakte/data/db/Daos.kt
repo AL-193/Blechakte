@@ -67,6 +67,13 @@ interface FuelDao {
     )
     suspend fun chargingEntries(): List<ChargingPoint>
 
+    /** Tankungen in Litern mit Tankstellenname, neueste zuerst (für Namensvorschläge im Tankformular). */
+    @Query(
+        "SELECT stationName, stationAddress, unitPriceMilli FROM fuel_entry " +
+            "WHERE unit = 'LITER' AND deletedAt IS NULL AND stationName != '' ORDER BY date DESC, odometerKm DESC, updatedAt DESC",
+    )
+    suspend fun fuelStationEntries(): List<ChargingPoint>
+
     @Query("SELECT id FROM fuel_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
     suspend fun idsForVehicle(vehicleId: String): List<String>
 

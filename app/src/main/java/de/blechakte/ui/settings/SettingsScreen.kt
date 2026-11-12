@@ -33,6 +33,7 @@ import de.blechakte.data.fuelprice.FuelPriceService
 import de.blechakte.data.settings.AppSettings
 import de.blechakte.domain.fuelprice.StationLookup
 import de.blechakte.ui.common.SectionTitle
+import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.launch
@@ -53,6 +54,13 @@ class SettingsViewModel(
         private set
     var status: KeyStatus? by mutableStateOf(null)
         private set
+    var autoSearch by mutableStateOf(settings.autoStationSearch)
+        private set
+
+    fun onAutoSearchChange(value: Boolean) {
+        autoSearch = value
+        settings.autoStationSearch = value
+    }
 
     val trimmedKey: String get() = apiKey.trim()
     val keyError: String? get() =
@@ -108,10 +116,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SectionTitle("Kraftstoffpreise (Tankerkönig)")
+            SectionTitle("Tankstellensuche (optional)")
             Text(
-                "Mit einem eigenen, kostenlosen Schlüssel schlägt die App beim Tanken die nächste Tankstelle und den aktuellen Preis vor. " +
-                    "Abgefragt wird nur auf Knopfdruck bzw. beim Öffnen einer neuen Tankung; dabei geht dein Standort an Tankerkönig.",
+                "Mit einem eigenen, kostenlosen Schlüssel von Tankerkönig schlägt die App beim Tanken die nächste Tankstelle und den aktuellen Preis vor; " +
+                    "dabei geht dein Standort an Tankerkönig. Ohne Schlüssel wird nichts abgefragt.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TextButton(onClick = { runCatching { uriHandler.openUri("https://creativecommons.tankerkoenig.de") } }) {
@@ -134,6 +142,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                 is KeyStatus.Error ->
                     Text(s.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
+            SwitchRow(
+                "Beim Öffnen einer Tankung automatisch suchen",
+                vm.autoSearch,
+                vm::onAutoSearchChange,
+                supporting = "Nur mit Schlüssel und Standortfreigabe. Ausgeschaltet sucht die App erst, wenn du „Tankstelle und Preis suchen“ antippst.",
+            )
             Text(
                 "Preise: Tankerkönig / MTS-K, Lizenz CC BY 4.0. Der Schlüssel bleibt auf diesem Gerät und ist nicht Teil von Backups.",
                 style = MaterialTheme.typography.bodySmall,
