@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,6 +79,7 @@ import de.blechakte.domain.Formats
 import de.blechakte.domain.LedgerEntry
 import de.blechakte.domain.Statistics
 import de.blechakte.ui.VehicleDetailRoute
+import de.blechakte.ui.common.LabeledFab
 import de.blechakte.ui.common.appViewModel
 import de.blechakte.ui.stats.StatsTab
 import kotlinx.coroutines.flow.SharingStarted
@@ -199,11 +199,7 @@ fun VehicleDetailScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (tab == 1) {
-                ExtendedFloatingActionButton(
-                    onClick = { onAddReminder(vm.vehicleId) },
-                    icon = { Icon(Icons.Default.Event, null) },
-                    text = { Text("Termin") },
-                )
+                LabeledFab("Termin", Icons.Default.Event, onClick = { onAddReminder(vm.vehicleId) })
             }
             if (tab == 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -229,16 +225,8 @@ fun VehicleDetailScreen(
                             )
                         }
                     }
-                    ExtendedFloatingActionButton(
-                        onClick = { onAddCost(vm.vehicleId) },
-                        icon = { Icon(Icons.Default.Receipt, null) },
-                        text = { Text("Kosten") },
-                    )
-                    ExtendedFloatingActionButton(
-                        onClick = { onAddFuel(vm.vehicleId) },
-                        icon = { Icon(Icons.Default.LocalGasStation, null) },
-                        text = { Text("Tanken") },
-                    )
+                    LabeledFab("Kosten", Icons.Default.Receipt, onClick = { onAddCost(vm.vehicleId) })
+                    LabeledFab("Tanken", Icons.Default.LocalGasStation, onClick = { onAddFuel(vm.vehicleId) })
                 }
             }
         },

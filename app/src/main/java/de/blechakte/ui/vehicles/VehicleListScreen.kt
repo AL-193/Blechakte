@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import de.blechakte.ui.common.LabeledFab
 import de.blechakte.data.BlechakteRepository
 import de.blechakte.data.db.VehicleEntity
 import de.blechakte.domain.Formats
@@ -113,7 +113,7 @@ fun VehicleListScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onAdd, icon = { Icon(Icons.Default.Add, null) }, text = { Text("Fahrzeug") })
+            LabeledFab("Fahrzeug", Icons.Default.Add, onClick = onAdd)
         },
     ) { padding ->
         val list = vehicles
