@@ -77,6 +77,8 @@ class AttachmentDraft(
     private val store: AttachmentStore,
     private val scope: CoroutineScope,
     private val recognizer: TextRecognizer? = null,
+    /** Das Formular schlägt Werte aus dem Beleg vor (sonst wird der Text nur für die Suche gelesen). */
+    private val suggestsValues: Boolean = recognizer != null,
     private val onText: (List<String>) -> Unit = {},
 ) {
     var existing by mutableStateOf<List<AttachmentEntity>>(emptyList())
@@ -93,7 +95,7 @@ class AttachmentDraft(
         private set
     var suggestion by mutableStateOf<OcrSuggestion?>(null)
 
-    val readsText: Boolean get() = recognizer != null
+    val readsText: Boolean get() = suggestsValues
     private var pending = 0
     private val rowsByFile = mutableMapOf<String, List<String>>()
 
@@ -154,7 +156,7 @@ class AttachmentDraft(
         reading = pending > 1
         staged = staged + item.copy(ocrText = rows.toOcrText())
         rowsByFile[item.file.absolutePath] = rows
-        onText(staged.flatMap { rowsByFile[it.file.absolutePath].orEmpty() })
+        if (suggestsValues) onText(staged.flatMap { rowsByFile[it.file.absolutePath].orEmpty() })
     }
 }
 

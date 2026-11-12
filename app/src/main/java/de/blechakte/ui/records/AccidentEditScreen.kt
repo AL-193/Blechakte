@@ -30,6 +30,7 @@ import de.blechakte.data.db.AccidentEntity
 import de.blechakte.data.db.CostEntryEntity
 import de.blechakte.data.files.AttachmentStore
 import de.blechakte.data.location.LocationService
+import de.blechakte.data.ocr.TextRecognizer
 import de.blechakte.domain.AccidentStatus
 import de.blechakte.domain.Fault
 import de.blechakte.domain.Formats
@@ -70,6 +71,7 @@ class AccidentEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
     location: LocationService,
+    recognizer: TextRecognizer,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<AccidentEditRoute>()
@@ -83,7 +85,7 @@ class AccidentEditViewModel(
     /** Rechnungen, die diesem Unfall zugeordnet sind. */
     var costs by mutableStateOf<List<CostEntryEntity>>(emptyList())
         private set
-    val attachments = AttachmentDraft(store, viewModelScope)
+    val attachments = AttachmentDraft(store, viewModelScope, recognizer, suggestsValues = false)
     val addressLocator = AddressLocator(location, viewModelScope)
 
     val costsSumCents: Long get() = costs.sumOf { it.totalCents }
@@ -169,7 +171,7 @@ fun AccidentEditScreen(
     onAddCost: (vehicleId: String, accidentId: String) -> Unit,
     onOpenCost: (vehicleId: String, costId: String) -> Unit,
 ) {
-    val vm = appViewModel { c, h -> AccidentEditViewModel(c.repository, c.attachmentStore, c.locationService, h) }
+    val vm = appViewModel { c, h -> AccidentEditViewModel(c.repository, c.attachmentStore, c.locationService, c.textRecognizer, h) }
     val f = vm.form
 
     EditScaffold(
