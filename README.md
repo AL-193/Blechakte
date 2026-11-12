@@ -6,7 +6,7 @@ Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Gel
 
 ## App ausprobieren
 
-**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.4** (`v0.4.0-alpha`). Neue Releases entstehen automatisch aus einem Tag, siehe `.github/workflows/release.yml`.
+**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.5** (`v0.5.0-alpha`). Neue Releases entstehen automatisch aus einem Tag, siehe `.github/workflows/release.yml`.
 
 **Neuester Stand ohne Android Studio:** Bei jedem Push baut GitHub Actions eine Test-App.
 1. Im Repository auf **Actions** → neuesten Lauf von **Build** öffnen.
