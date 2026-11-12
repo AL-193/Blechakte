@@ -61,10 +61,17 @@ object InvoiceParser {
     private val invoiceNo = Regex("""(?i)(?:rechnungs?[- ]?(?:nr|nummer|no)\b\.?|beleg[- ]?(?:nr|nummer)\b\.?|rechnung\b)[ \t]*[:#]?[ \t]*([A-Z0-9][A-Z0-9/\-.]{2,24})""")
     private val odometer = Regex("""(?i)\b(?:km[- ]?stand|kilometerstand|laufleistung|tachostand)\D{0,6}(\d{1,3}(?:\.\d{3})+|\d{3,7})""")
 
+    /** Eine Zeile, die nur aus der Rechtsform besteht („GmbH & Co. KG“); der Name steht dann in der Zeile davor. */
+    private val legalFormOnly = Regex("""(?i)^(?:[\s&.,]*\b(?:gmbh|mbh|ag|kg|ohg|ug|co|e\.\s?k|gbr)\b\.?)+[\s&.,]*$""")
     private val netWord = Regex("""(?i)\bnetto\w*|\bzwischensumme\b|\bsumme\s+(ohne|exkl)""")
+    /** „Zahlbar netto Kasse“ ist eine Zahlungsbedingung (ohne Abzug), kein Nettobetrag. */
+    private val paymentTerms = Regex("""(?i)netto\s+kasse|ahlbar|ohne\s+abzug""")
     private val vatWord = Regex("""(?i)\bmwst\b\.?|\bmehrwertsteuer\b|\bust\b\.?|\bumsatzsteuer\b""")
-    private val grossWord = Regex("""(?i)\b(gesamtbetrag|rechnungsbetrag|endbetrag|zahlbetrag|rechnungssumme|gesamtsumme|endsumme|bruttobetrag|brutto|zu zahlen(der betrag)?|gesamt|summe|total)\b""")
-    private val summaryWord = Regex("""(?i)\b(netto\w*|zwischensumme|mwst|mehrwertsteuer|ust|umsatzsteuer|gesamt\w*|rechnungsbetrag|endbetrag|zahlbetrag|brutto\w*|summe|total|zu zahlen|rabatt|skonto|anzahlung|übertrag)\b""")
+    private val vatRate = Regex("""(?i)\b(?:mwst|ust|mehrwertsteuer|umsatzsteuer)\S*\s*(?:satz)?\D{0,4}?(\d{1,2})(?:[,.]0{1,2})?\s?%""")
+    private val grossWord = Regex("""(?i)\b(gesamtbetrag|rechnungsbetrag|\w*endbetrag|zahlbetrag|zahlungsbetrag|rechnungssumme|gesamtsumme|endsumme|bruttobetrag|brutto|zu zahlen(der betrag)?|gesamt|summe|total)\b|^\s*betrag\b""")
+    private val summaryWord = Regex("""(?i)\b(netto\w*|zwischensumme|mwst|mehrwertsteuer|ust|umsatzsteuer|gesamt\w*|rechnungsbetrag|\w*endbetrag|zahlbetrag|zahlungsbetrag|brutto\w*|summe|total|zu zahlen|rabatt|skonto|anzahlung|übertrag)\b""")
+    /** Datumsangaben, die nie das Rechnungsdatum sind. */
+    private val notInvoiceDate = Regex("""(?i)fällig|faellig|zahlbar\s+bis|gültig|gueltig|erstzulassung""")
     private val headerWord = Regex("""(?i)\b(bezeichnung|beschreibung|artikel|leistung|pos\.?|menge|einzelpreis|e-preis|gesamtpreis)\b""")
     private val notAnItem = Regex("""(?i)\b(datum|rechnung|kunde|kunden-?nr|tel\.?|telefon|fax|iban|bic|steuer-?nr|ust-?id|kennzeichen|fahrgestell|fin|erstzulassung|km[- ]?stand|seite|bankverbindung|zahlbar|fällig)\b""")
     private val unitWord = Regex("""(?i)^(stk\.?|st\.?|stück|l|ltr\.?|liter|aw|ze|std\.?|h|x|eur|€|pauschal|satz|paar|m|kg)$""")
@@ -93,6 +100,11 @@ object InvoiceParser {
             vendor = top.firstOrNull { r -> r.none { it.isDigit() } }
             if (vendor != null) unsure += "vendor"
         }
+        // Firmenname und Rechtsform stehen oft untereinander („Max Muster“ / „GmbH & Co. KG“).
+        if (vendor != null && legalFormOnly.matches(vendor)) {
+            val before = top.getOrNull(top.indexOf(vendor) - 1)
+            if (before != null && before.none { it.isDigit() } && !notAnItem.containsMatchIn(before)) vendor = "$before $vendor"
+        }
         // Steht die Anschrift in derselben Zeile, bleibt nur der Name davor.
         vendor = vendor?.split(Regex("""\s[·|,]\s|,\s"""))?.first()?.trim()?.take(60)
 
@@ -100,12 +112,16 @@ object InvoiceParser {
         var date = OcrParse.dateAfter(rows, Regex("""(?i)\brechnungsdatum\b|\bbelegdatum\b"""))
             ?: OcrParse.dateAfter(rows, Regex("""(?i)\bdatum\b"""))
         if (date == null) {
-            date = rows.flatMap { r -> OcrParse.dates(r).map { it.second } }.firstOrNull { !it.isAfter(today.plusDays(1)) }
+            // Ohne Beschriftung: das jüngste Datum. Das erste ist auf Werkstattrechnungen oft die Erstzulassung.
+            date = rows.filterNot { notInvoiceDate.containsMatchIn(it) }
+                .flatMap { r -> OcrParse.dates(r).map { it.second } }
+                .filter { !it.isAfter(today.plusDays(1)) }
+                .maxOrNull()
             if (date != null) unsure += "date"
         }
 
         // --- Summen ---
-        var net = OcrParse.amountAfter(rows, netWord)?.cents
+        var net = OcrParse.amountAfter(rows, netWord, skip = paymentTerms)?.cents
         var vat = OcrParse.amountAfter(rows, vatWord, skip = Regex("""(?i)\b(inkl|incl|enthalten)"""))?.cents
             ?: OcrParse.amountAfter(rows, vatWord)?.cents
         val grossCandidates = rows.flatMapIndexed { i, row ->
@@ -138,6 +154,19 @@ object InvoiceParser {
             }
         }
         if (gross != null && vat != null && vat >= gross) vat = null
+        // Steht die MwSt. nur unter ihrer Spaltenüberschrift (Summenkästchen), hilft der Satz: Der daraus
+        // berechnete Betrag wird nur genommen, wenn er auch auf dem Beleg steht.
+        if (gross != null && vat == null) {
+            val rate = vatRate.find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 5..27 }
+            if (rate != null) {
+                val expected = (gross * rate / (100.0 + rate)).roundToLong()
+                val printed = rows.flatMap { OcrParse.amounts(it) }.map { it.cents }
+                if (printed.any { abs(it - expected) <= 1 }) {
+                    vat = printed.first { abs(it - expected) <= 1 }
+                    if (net == null) net = gross - vat
+                }
+            }
+        }
 
         // --- Positionen ---
         var items = items(rows)

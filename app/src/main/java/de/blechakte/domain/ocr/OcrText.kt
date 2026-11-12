@@ -37,11 +37,16 @@ object OcrLayout {
         return result
     }
 
+    /**
+     * Verglichen wird mit der mittleren Lage der bisherigen Zeile, nicht mit ihrer Gesamthöhe: Sonst wächst
+     * die Zeile mit jedem Stück und zieht bei engem Zeilenabstand (Teiletabellen, Nadeldrucker) oder leicht
+     * schiefem Papier die nächsten Zeilen mit hinein.
+     */
     private fun sameRow(row: List<OcrElement>, e: OcrElement): Boolean {
-        val top = row.minOf { it.top }
-        val bottom = row.maxOf { it.bottom }
-        val overlap = min(bottom, e.bottom) - max(top, e.top)
-        val smaller = min(bottom - top, e.bottom - e.top).coerceAtLeast(1)
+        val top = row.map { it.top }.average()
+        val bottom = row.map { it.bottom }.average()
+        val overlap = min(bottom, e.bottom.toDouble()) - max(top, e.top.toDouble())
+        val smaller = min(bottom - top, (e.bottom - e.top).toDouble()).coerceAtLeast(1.0)
         // Mindestens die halbe Höhe des kleineren Stücks muss sich überdecken.
         return overlap * 2 > smaller
     }
@@ -95,8 +100,15 @@ object OcrParse {
         }.toList()
 
     /** Geldbeträge einer Zeile: Zahlen mit genau zwei Nachkommastellen, keine Prozentsätze. */
-    fun amounts(row: String): List<OcrNumber> =
-        numbers(row, dotIsThousands = true).filter { it.decimals == 2 && !followedByPercent(row, it) }
+    fun amounts(row: String): List<OcrNumber> {
+        val dateRanges = dates(row).map { it.first }
+        return numbers(row, dotIsThousands = true).filter { n ->
+            n.decimals == 2 && !followedByPercent(row, n) &&
+                // „07.01.“ ist Tag und Monat, kein Betrag von 7,01 (Kartenbelege: „AS-Zeit 07.01. 15:38“).
+                !(row.substring(n.start, n.end).let { it.contains('.') && !it.contains(',') } && row.getOrNull(n.end) == '.') &&
+                dateRanges.none { r -> n.start <= r.last && n.end > r.first }
+        }
+    }
 
     fun followedByPercent(row: String, n: OcrNumber): Boolean = row.substring(n.end).trimStart().startsWith("%")
 
@@ -116,14 +128,19 @@ object OcrParse {
         return null
     }
 
-    private val datePattern = Regex("""(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})(?!\d)""")
+    /**
+     * Die Texterkennung setzt auf Fotos oft ein Leerzeichen hinter den Punkt („07.01. 2026“, „07. 01.26“).
+     * Ein zweistelliges Jahr gilt nur ohne Leerzeichen davor und ohne Doppelpunkt dahinter, damit
+     * „07.01. 15:38“ (Datum ohne Jahr, dann Uhrzeit) nicht als 2015 gelesen wird.
+     */
+    private val datePattern = Regex("""(?<!\d)(\d{1,2})[./] ?(\d{1,2})[./](?: ?(\d{4})(?!\d)|(\d{2})(?![\d:]))""")
     private val isoDatePattern = Regex("""(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)""")
 
     /** Alle gültigen Datumsangaben einer Zeile (TT.MM.JJJJ, TT.MM.JJ, TT/MM/JJJJ, JJJJ-MM-TT). */
     fun dates(row: String): List<Pair<IntRange, LocalDate>> {
         val found = datePattern.findAll(row).mapNotNull { m ->
-            val (d, mo, y) = m.destructured
-            val year = if (y.length == 2) 2000 + y.toInt() else y.toInt()
+            val (d, mo, y4, y2) = m.destructured
+            val year = if (y4.isNotEmpty()) y4.toInt() else 2000 + y2.toInt()
             runCatching { LocalDate.of(year, mo.toInt(), d.toInt()) }.getOrNull()
                 ?.takeIf { it.year in 1990..2100 }?.let { m.range to it }
         } + isoDatePattern.findAll(row).mapNotNull { m ->
