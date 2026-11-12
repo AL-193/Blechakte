@@ -2,11 +2,11 @@
 
 Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Geld oder Papier kostet: Tankungen, Werkstatt- und Teilerechnungen, Versicherung, Kfz-Steuer, Unfälle und Termine, jeweils mit Belegfoto oder PDF. Daraus berechnet die App Verbrauch, Kosten je Kilometer und Kosten je Monat.
 
-**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Die Texterkennung ist bisher nur mit nachgestellten Belegtexten geprüft, nicht mit echten Fotos auf einem Gerät. Das Antwortformat von Tankerkönig stammt aus der Erinnerung an die API-Doku und ist nur mit nachgestellten Antworten getestet, nicht gegen die echte Schnittstelle; Widget, Standort und Preisabruf sind noch nicht auf einem Gerät geprüft. Als Nächstes folgt M5 (Server).
+**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Version 0.4 ist auf einem Galaxy S9 (Android 10) geprüft, die Texterkennung mit echten Handyfotos von Belegen, das Antwortformat von Tankerkönig gegen die echte Schnittstelle. Noch offen sind die Tankerkönig-Suche mit eigenem Schlüssel im Alltag und Tests auf neueren Android-Versionen. Als Nächstes folgt Version 1.0 (siehe [Weg zu 1.0](#weg-zu-10)), danach M5 (Server).
 
 ## App ausprobieren
 
-**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.3** (`v0.3.0-alpha`). Neue Releases entstehen automatisch aus einem Tag, siehe `.github/workflows/release.yml`.
+**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.4** (`v0.4.0-alpha`). Neue Releases entstehen automatisch aus einem Tag, siehe `.github/workflows/release.yml`.
 
 **Neuester Stand ohne Android Studio:** Bei jedem Push baut GitHub Actions eine Test-App.
 1. Im Repository auf **Actions** → neuesten Lauf von **Build** öffnen.
@@ -25,14 +25,29 @@ Die Debug-App heißt intern `de.blechakte.debug` und kann neben einer späteren 
 
 Die APK liegt danach unter `app/build/outputs/apk/debug/`. Der Oberflächentest `AppFlowTest` klickt sich mit Robolectric durch die App und legt Screenshots unter `app/build/screenshots/` ab.
 
+## Voraussetzungen
+
+- Android 10 oder neuer. Geprüft ist bisher Android 10 (Galaxy S9).
+- **Google Play-Dienste empfohlen.** Mit ihnen gibt es den Dokumentenscanner (Zuschnitt, Kontrast) und eine schnellere Standortbestimmung. Ohne sie nimmt die App die Kamera statt des Scanners und den Android-Standortdienst; die Texterkennung bringt ihr Modell selbst mit. Der Betrieb ohne Play-Dienste ist bisher nicht getestet.
+- Für Tankstelle und Preis: ein eigener, kostenloser Schlüssel von Tankerkönig.
+
 ## Tankerkönig-Schlüssel einrichten
 
-Damit die App Tankstelle und Preis findet, braucht sie einen eigenen, kostenlosen Schlüssel:
-1. Unter https://creativecommons.tankerkoenig.de einen API-Schlüssel anfordern.
-2. In der App **Einstellungen** (Zahnrad auf der Startseite) öffnen, den Schlüssel eintragen und **Speichern und prüfen** tippen.
-3. Beim Tanken die Standortfreigabe erlauben.
+Kurz: Schlüssel auf https://creativecommons.tankerkoenig.de anfordern, in der App **Zahnrad → API-Schlüssel** einfügen, **Speichern und prüfen**. Die ausführliche Anleitung mit Screenshots, Datenübertragung und Fehlermeldungen steht in [docs/TANKERKOENIG.md](docs/TANKERKOENIG.md).
 
 Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups. Ohne Schlüssel, Netz oder Standort bleibt die Eingabe von Hand.
+
+## Was die App ins Netz schickt
+
+Blechakte hat kein eigenes Konto und keinen eigenen Server; alle Daten liegen auf dem Handy. Verbindungen ins Internet gibt es trotzdem, und zwar diese:
+
+| Wohin | Was | Wann |
+| --- | --- | --- |
+| Tankerkönig | Standort (auf etwa 1 m gerundet), Suchradius, dein Schlüssel | Beim Suchen einer Tankstelle und beim Prüfen des Schlüssels |
+| Google (ML Kit) | Nutzungs- und Leistungsdaten der Texterkennung: Gerätemodell, Android-Version, App-Paket und -Version, Laufzeiten, Bildformat und -auflösung, eine Kennung je Installation | Von ML Kit selbst, gelegentlich im Hintergrund; laut Google verschlüsselt und ohne Weitergabe an Dritte. Belegbilder und erkannter Text verlassen das Gerät nicht. Ein Abschalten sieht Google nicht vor. |
+| Google (Play-Dienste) | Dokumentenscanner und Standortbestimmung laufen in den Google Play-Diensten; was diese senden, richtet sich nach den Google-Einstellungen des Geräts (z. B. Standortgenauigkeit) | Beim Scannen bzw. beim Ermitteln des Standorts |
+
+Belege, Fahrzeugdaten, Einträge und Backups überträgt Blechakte nirgendwohin. Quellen: [ML Kit Nutzungsbedingungen](https://developers.google.com/ml-kit/terms), [ML Kit Datenoffenlegung](https://developers.google.com/ml-kit/android-data-disclosure).
 
 ## Screenshots
 
@@ -89,12 +104,29 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 
 1. **M1 – Grundgerüst und Kernfunktionen (fertig):** Fahrzeuge, Tankungen/Ladungen und Kosten manuell, Belege, Auswertung, Suche/Filter, CSV-Export, Belege als ZIP, Backup, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Kfz-Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung.
-3. **M3 – Texterkennung (fertig, noch ohne Gerätetest):** Dokumentenscanner, Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen, Suche im Belegtext.
-4. **M4 – Komfort (fertig, noch ohne Gerätetest):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreis je Ladepunkt, Widget „Schnell tanken“.
-5. **M5 – Server:** Docker-Compose-Server, Sync und Import von App-Backups.
+3. **M3 – Texterkennung (fertig, auf dem Gerät geprüft):** Dokumentenscanner, Tankbelege, Rechnungen, Policen und Steuerbescheide auslesen, Suche im Belegtext.
+4. **M4 – Komfort (fertig, auf dem Gerät geprüft bis auf die Suche mit eigenem Schlüssel):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreis je Ladepunkt, Widget „Schnell tanken“.
+5. **Version 1.0:** siehe unten.
+6. **M5 – Server:** Docker-Compose-Server, Sync und Import von App-Backups.
+
+## Weg zu 1.0
+
+1.0 erscheint ohne Server-Sync, sobald diese Punkte erledigt sind:
+
+- [ ] Signierte Release-Version (`de.blechakte`) über GitHub-Releases, Anleitung in [docs/SIGNATUR.md](docs/SIGNATUR.md). Der Release-Build mit R8 ist auf dem Gerät geprüft (Version 0.4).
+- [ ] Umzug von der Testversion per Backup und Wiederherstellung beschrieben und geprüft.
+- [ ] Test auf neueren Android-Versionen und mit weiteren Testern.
+- [ ] Tankerkönig-Suche mit eigenem Schlüssel im Alltag geprüft.
+- [ ] Hinweis in der App, wenn die Texterkennung eines Belegs scheitert.
+- [ ] Hinweis in der App, wenn auf GitHub eine neuere Version liegt.
+- [ ] Überarbeitete Dokumentation für ein öffentliches Repository: Was ist Blechakte, für wen, Screenshots, Installation, Mitmachen, Lizenz.
+
+Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, und das Backup-Format bleibt abwärtskompatibel.
 
 ## Dokumentation
 
 - [Konzept](docs/KONZEPT.md): Umfang, Architektur, Datenmodell, Funktionen im Detail
 - [Entscheidungen](docs/ENTSCHEIDUNGEN.md): was festgelegt ist und warum
 - [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import
+- [Tankerkönig](docs/TANKERKOENIG.md): Schlüssel anfordern und eintragen, Datenübertragung, Fehlermeldungen
+- [Release-Signatur](docs/SIGNATUR.md): Signaturschlüssel erzeugen, sichern und bei GitHub hinterlegen

@@ -4,6 +4,11 @@ Festgelegte Punkte mit Begründung, neueste zuerst. Das Gesamtbild steht im [Kon
 
 | Datum | Entscheidung | Begründung |
 | --- | --- | --- |
+| 2026-11-12 | Version 1.0 ohne Server-Sync; Verteilung vorerst nur über GitHub-Releases, nicht über App-Stores | Die App ist lokal vollständig nutzbar; M5 bleibt optional. Ohne Store gibt es keine automatischen Updates, deshalb ist für 1.0 ein Hinweis auf neue Versionen geplant. |
+| 2026-11-12 | Release-Signatur nur über GitHub-Secrets, Schlüssel offline gesichert; Signaturschema v3 | Der Schlüssel darf weder verloren gehen noch in fremde Hände geraten; v3 erlaubt einen späteren Schlüsseltausch. Ablauf in [SIGNATUR.md](SIGNATUR.md). Ohne Secrets baut der Release-Workflow weiter nur die Debug-APK. |
+| 2026-11-12 | Google Play-Dienste empfohlen, nicht vorausgesetzt | Dokumentenscanner und Fused Location kommen aus den Play-Diensten; ohne sie nimmt die App Kamera und Android-Standortdienst, die Texterkennung bringt ihr Modell mit. Der Betrieb ohne Play-Dienste ist noch nicht getestet. |
+| 2026-11-12 | Was Google-Bibliotheken senden, wird offen dokumentiert | ML Kit überträgt Nutzungs- und Leistungsdaten ohne Abschaltmöglichkeit. Statt „nichts geht ins Netz“ steht in README und Konzept genau, was wohin geht. |
+| 2026-11-12 | Ab 1.0: jede Schemaänderung nur mit Migration und Migrationstest | Nutzerdaten müssen jedes Update überstehen; das gilt als feste Regel, nicht als technische Sperre. |
 | 2026-11-12 | Versionsnummer 0.4.0 für den Stand mit Meilenstein 4, ohne neues Datenbankschema | Alles Neue (Schlüssel, Sorte, Ladepreise) lässt sich ohne neue Spalten ablegen; Backups bleiben bei Datenbankversion 2. |
 | 2026-11-12 | Sorte Super E5/E10 wird im Formular gewählt und je Fahrzeug gemerkt, nicht am Fahrzeug eingestellt | Die Wahl wechselt mal, und eine Fahrzeug-Einstellung bräuchte ein neues Feld; die zuletzt gewählte Sorte reicht als Vorschlag. Diesel-Fahrzeuge brauchen keine Wahl. |
 | 2026-11-12 | Tankerkönig-Schlüssel in den App-Einstellungen des Geräts statt in der Datenbank | Er ist ein persönlicher Zugang und gehört nicht in Datenbank oder Backup-Dateien, die man weitergibt oder auf einen Server importiert. Folge: Nach einer Wiederherstellung wird er neu eingetragen. |

@@ -55,7 +55,7 @@ flowchart TD
     SYNC -.-> SRV
 ```
 
-Gestrichelt = kommt erst mit M5. OCR läuft vollständig auf dem Gerät; ins Netz gehen nur die Tankerkönig-Abfrage und später der Sync.
+Gestrichelt = kommt erst mit M5. Die Texterkennung läuft auf dem Gerät; Belegbilder und erkannter Text verlassen es nicht. Ins Netz gehen die Tankerkönig-Abfrage, später der Sync, sowie Daten, die Google-Bibliotheken selbst senden: ML Kit überträgt Nutzungs- und Leistungsdaten (Gerätemodell, App-Version, Laufzeiten, Bildformat, eine Kennung je Installation) an Google, ohne Abschaltmöglichkeit; Dokumentenscanner und Standort laufen über die Google Play-Dienste. Die vollständige Liste steht in der README unter „Was die App ins Netz schickt“.
 
 ## Datenmodell
 
@@ -93,10 +93,11 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 
 **Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
 
-Rahmenbedingungen der Tankerkönig-API (aus Erfahrung; die Projektseite war bei der Umsetzung nicht erreichbar, das Antwortformat ist daher nicht live geprüft, sondern nur mit nachgestellten Antworten getestet, und wird in der Abfrage tolerant gelesen, Preise dürfen fehlen):
+Rahmenbedingungen der Tankerkönig-API (im November 2026 auf der Projektseite geprüft; das Antwortformat von `list.php` ist gegen die echte Schnittstelle abgeglichen und wird tolerant gelesen, Preise dürfen fehlen; Anleitung für Nutzer in [TANKERKOENIG.md](TANKERKOENIG.md)):
 
 - Kostenloser API-Key nach Registrierung; jeder Nutzer trägt seinen eigenen Key in den Einstellungen ein, damit die App keinen gemeinsamen Key verteilt.
 - Daten stammen von der Markttransparenzstelle für Kraftstoffe (MTS-K) und stehen unter CC BY 4.0. Die App zeigt deshalb „Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand HH:mm“ an.
+- Kostenlose Schnittstelle: etwa eine Abfrage pro Minute, Suchradius höchstens 25 km, Abfragen sollen vom Nutzer ausgelöst werden.
 - Abfragen nur auf Knopfdruck bzw. beim Öffnen einer neuen Tankung, nie im Hintergrund; Ergebnisse 5 Minuten zwischengespeichert. Dafür hat die App die Berechtigung „Internet“; an Tankerkönig gehen nur Standort und Schlüssel, Belege und Daten bleiben auf dem Gerät.
 - Nur Deutschland. Im Ausland oder ohne Key/Netz/Standort fällt die App auf manuelle Eingabe zurück.
 
@@ -191,9 +192,10 @@ Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt wer
 
 1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
-3. **M3 – OCR (fertig, noch ohne Gerätetest):** Document Scanner, PDF lesen, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid, Suche im Belegtext. Offen: Sammlung echter, anonymisierter Belege als Prüfgrundlage; bisher sind die Testbelege nachgestellt.
-4. **M4 – Komfort (fertig, noch ohne Gerätetest):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Einstellungsseite für den Schlüssel, Ladepreis je Ladepunkt, Widget „Schnell tanken“ (2×1; ein Tipp öffnet das Tankformular des zuletzt getankten Fahrzeugs, ohne Tankung des ersten, ohne Fahrzeug die App). Offen: Das Antwortformat von Tankerkönig ist nicht gegen die echte Schnittstelle geprüft; Widget, Standort und Preisabruf sind nicht auf einem Gerät getestet.
-5. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
+3. **M3 – OCR (fertig, auf dem Gerät geprüft):** Document Scanner, PDF lesen, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid, Suche im Belegtext. Seit 0.4 gibt es erste Testfälle aus echten, anonymisierten Handyfotos (`OcrPhotoTest`); die Sammlung wächst mit jedem gefundenen Fehler.
+4. **M4 – Komfort (fertig, noch ohne Gerätetest):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Einstellungsseite für den Schlüssel, Ladepreis je Ladepunkt, Widget „Schnell tanken“ (2×1; ein Tipp öffnet das Tankformular des zuletzt getankten Fahrzeugs, ohne Tankung des ersten, ohne Fahrzeug die App). Auf dem Gerät geprüft (Widget, Standortfreigabe, Ladepunkt, Antwortformat gegen die echte Schnittstelle); offen ist nur die Suche mit eigenem Schlüssel im Alltag.
+5. **Version 1.0:** signierte Release-Version, Umzug von der Testversion, Tests auf neueren Android-Versionen, Hinweise bei gescheiterter Texterkennung und bei neuen Versionen, überarbeitete Dokumentation für ein öffentliches Repository. Stand in der README unter „Weg zu 1.0“.
+6. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 
 ## Entscheidungen
 
@@ -211,8 +213,9 @@ Alle offenen Fragen sind geklärt; Details und Begründungen in [ENTSCHEIDUNGEN.
 
 ## Quellen
 
-Die API-Angaben zu Tankerkönig und ML Kit stammen aus Vorwissen, da die Webseiten bei der Erstellung nicht erreichbar waren; vor der Umsetzung auf den Projektseiten prüfen:
+Die Angaben zu Tankerkönig und ML Kit sind im November 2026 auf diesen Seiten geprüft:
 
 - [Tankerkönig API](https://creativecommons.tankerkoenig.de/)
 - [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2)
 - [ML Kit Document Scanner](https://developers.google.com/ml-kit/vision/doc-scanner)
+- [ML Kit Nutzungsbedingungen](https://developers.google.com/ml-kit/terms) und [Datenoffenlegung für Android](https://developers.google.com/ml-kit/android-data-disclosure)
