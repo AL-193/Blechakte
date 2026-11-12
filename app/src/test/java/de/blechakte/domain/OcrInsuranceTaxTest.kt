@@ -246,6 +246,51 @@ class OcrInsuranceTaxTest {
         assertNull(d.deductiblePartialCents)
     }
 
+    @Test
+    fun `selbstbeteiligung kuerzel hinter dem betrag`() {
+        val a = ins("SB 150 EUR TK, 500 EUR VK")
+        assertEquals(15000L, a.deductiblePartialCents)
+        assertEquals(50000L, a.deductibleFullCents)
+        assertTrue(a.unsure.isEmpty())
+
+        val b = ins("Selbstbeteiligung: 150 € Teilkasko / 500 € Vollkasko")
+        assertEquals(15000L, b.deductiblePartialCents)
+        assertEquals(50000L, b.deductibleFullCents)
+
+        val c = ins("SB 500 EUR VK / 150 EUR TK")
+        assertEquals(15000L, c.deductiblePartialCents)
+        assertEquals(50000L, c.deductibleFullCents)
+    }
+
+    @Test
+    fun `selbstbeteiligung kuerzel vor dem betrag bleibt`() {
+        val a = ins("SB VK 500 / TK 150")
+        assertEquals(15000L, a.deductiblePartialCents)
+        assertEquals(50000L, a.deductibleFullCents)
+        val b = ins("Vollkasko mit 500 EUR Selbstbeteiligung, Teilkasko mit 150 EUR")
+        assertEquals(15000L, b.deductiblePartialCents)
+        assertEquals(50000L, b.deductibleFullCents)
+    }
+
+    @Test
+    fun `selbstbeteiligung ohne hinweis folgt der deckung unsicher`() {
+        val t = ins("Kfz-Teilkasko", "Selbstbeteiligung 300 EUR")
+        assertEquals(30000L, t.deductiblePartialCents)
+        assertNull(t.deductibleFullCents)
+        assertTrue("deductiblePartialCents" in t.unsure)
+        assertFalse(t.fields().first { it.label == "SB Teilkasko" }.sure)
+
+        val v = ins("Kfz-Vollkasko", "Selbstbeteiligung 300 EUR")
+        assertEquals(30000L, v.deductibleFullCents)
+        assertNull(v.deductiblePartialCents)
+        assertTrue("deductibleFullCents" in v.unsure)
+
+        val h = ins("Kfz-Haftpflicht", "Selbstbeteiligung 300 EUR")
+        assertNull(h.deductibleFullCents)
+        assertNull(h.deductiblePartialCents)
+        assertTrue(h.unsure.isEmpty())
+    }
+
     // ---- Zeitraum ----
 
     @Test
@@ -274,6 +319,26 @@ class OcrInsuranceTaxTest {
         assertFalse(d.fields().first { it.label == "Zeitraum" }.sure)
     }
 
+    @Test
+    fun `zeitraum nur ende leitet beginn ab`() {
+        val a = ins("Ablauf 01.01.2027")
+        assertEquals(LocalDate.of(2026, 1, 1), a.periodStart)
+        assertEquals(LocalDate.of(2026, 12, 31), a.periodEnd)
+        assertTrue("periodStart" in a.unsure)
+        assertTrue("periodEnd" in a.unsure)
+
+        val b = ins("Versicherungsschutz bis 31.12.2026")
+        assertEquals(LocalDate.of(2026, 1, 1), b.periodStart)
+        assertEquals(LocalDate.of(2026, 12, 31), b.periodEnd)
+        assertFalse(b.fields().first { it.label == "Zeitraum" }.sure)
+    }
+
+    @Test
+    fun `zeitraum ende aus kuendigungszeile zaehlt nicht`() {
+        assertNull(ins("Kündigung bis 30.09.2026 möglich").periodEnd)
+        assertNull(ins("Beitrag fällig bis 15.01.2026").periodStart)
+    }
+
     // ---- Zahlweise ----
 
     @Test
@@ -283,6 +348,27 @@ class OcrInsuranceTaxTest {
         assertEquals(PaymentInterval.QUARTERLY, ins("Zahlweise 1/4-jährlich").interval)
         assertEquals(PaymentInterval.YEARLY, ins("jährliche Zahlweise").interval)
         assertEquals(PaymentInterval.MONTHLY, ins("Zahlungsweise: monatlich").interval)
+    }
+
+    @Test
+    fun `zahlweise kuendigungszeile bestimmt nie`() {
+        val a = ins("Zahlweise: monatlich", "Kündigungsfrist jährlich zum Ablauf")
+        assertEquals(PaymentInterval.MONTHLY, a.interval)
+        assertNull(ins("Kündigungsfrist: jährlich", "Zahlweise").interval)
+        assertNull(ins("Kündigung jährlich zum 30.11.").interval)
+        // Auch die Folgezeile einer Zahlweise-Zeile darf keine Kündigungszeile sein.
+        assertNull(ins("Zahlweise", "Kündigung jährlich möglich").interval)
+    }
+
+    @Test
+    fun `zahlweise ohne schluesselwort ist unsicher`() {
+        val a = ins("Beitrag vierteljährlich 100,00 EUR")
+        assertEquals(PaymentInterval.QUARTERLY, a.interval)
+        assertTrue("interval" in a.unsure)
+        assertFalse(a.fields().first { it.label == "Zahlweise" }.sure)
+        val b = ins("Zahlweise: jährlich")
+        assertEquals(PaymentInterval.YEARLY, b.interval)
+        assertTrue("interval" !in b.unsure)
     }
 
     @Test
@@ -299,6 +385,31 @@ class OcrInsuranceTaxTest {
         assertEquals(9999L, ins("Beitrag 10,00 EUR", "Gesamtbetrag 99,99 EUR").premiumCents)
         assertEquals(10199L, ins("Beitrag inkl. 19 % Versicherungsteuer 101,99 EUR").premiumCents)
         assertEquals(20000L, ins("Zu zahlen", "200,00 EUR").premiumCents)
+    }
+
+    @Test
+    fun `beitrag ohne nachkommastellen mit waehrung`() {
+        assertEquals(45600L, ins("Jahresbeitrag 456 EUR").premiumCents)
+        assertEquals(45600L, ins("Beitrag: 456,- €").premiumCents)
+        assertEquals(45600L, ins("Beitrag 456,-- Euro").premiumCents)
+        assertEquals(123400L, ins("Gesamtbeitrag EUR 1.234").premiumCents)
+        assertEquals(123400L, ins("Jahresbeitrag 1.234,- EUR").premiumCents)
+        assertEquals(45600L, ins("Zu zahlen", "456 EUR").premiumCents)
+    }
+
+    @Test
+    fun `beitrag ganze zahl ohne waehrung ist kein betrag`() {
+        assertNull(ins("Beitrag 2026").premiumCents)
+        assertNull(ins("Beitragssatz 30 %").premiumCents)
+        assertNull(ins("Beitrag 30 %").premiumCents)
+        assertNull(ins("Beitrag SF 12 Vertrag 4711").premiumCents)
+        assertNull(ins("Beitrag für 2026").premiumCents)
+    }
+
+    @Test
+    fun `beitrag mit nachkommastellen hat vorrang`() {
+        assertEquals(12345L, ins("Beitrag 2026 EUR 123,45").premiumCents)
+        assertEquals(12345L, ins("Jahresbeitrag 456 EUR, davon 123,45 EUR Steuer").premiumCents)
     }
 
     @Test
@@ -395,6 +506,37 @@ class OcrInsuranceTaxTest {
         assertEquals(LocalDate.of(2026, 3, 1), t.periodStart)
         // Erstes Datum ist der Zeitraumbeginn und daher kein Datum des Bescheids.
         assertNull(t.noticeDate)
+    }
+
+    @Test
+    fun `steuerbescheid kurzes kassenzeichen`() {
+        assertEquals("1234", tax("Kassenzeichen: 1234").reference)
+        assertEquals("K 5678", tax("Kassenzeichen K 5678").reference)
+        assertEquals("98765", tax("Kassenzeichen", "98765").reference)
+        assertNull(tax("Kassenzeichen: 123").reference)
+    }
+
+    @Test
+    fun `steuerbescheid kassenzeichen nie datum oder betrag`() {
+        assertNull(tax("Kassenzeichen: 12.02.2026").reference)
+        assertNull(tax("Kassenzeichen", "12.02.2026").reference)
+        assertNull(tax("Kassenzeichen 284,00 EUR").reference)
+        assertNull(tax("Kassenzeichen 1234 EUR").reference)
+        assertNull(tax("Kassenzeichen: 1.234,56").reference)
+        assertNull(tax("Kassenzeichen 1234,- €").reference)
+        assertNull(tax("Kassenzeichen", "284,00 €").reference)
+    }
+
+    @Test
+    fun `steuerbescheid betragsformate hinter schluesselwort`() {
+        for (v in listOf("284 EUR", "284,00 €", "EUR 284,00", "284,- Euro", "EUR 284", "€ 284", "284,-- €")) {
+            assertEquals("Jahressteuer $v", 28400L, tax("Jahressteuer $v").amountCents)
+            assertEquals("Steuer betraegt $v", 28400L, tax("Die Steuer beträgt $v").amountCents)
+            assertEquals("festgesetzt auf $v", 28400L, tax("Die Steuer wird festgesetzt auf $v").amountCents)
+        }
+        assertEquals(28400L, tax("Steuer", "EUR 284,00 jährlich").amountCents)
+        assertEquals(123400L, tax("Jahressteuer 1.234 EUR").amountCents)
+        assertNull(tax("Die Steuer beträgt 284").amountCents)
     }
 
     @Test

@@ -56,21 +56,26 @@ object InsuranceParser {
 
         val sf = sfClasses(clean)
         if (sf.liabilityUnsure) unsure += "sfLiability"
-        val (partial, full) = deductibles(clean)
+        val coverage = coverage(clean)
+        val ded = deductibles(clean, coverage)
+        unsure += ded.unsure
         val period = period(clean)
         if (period != null && !period.endSure) unsure += "periodEnd"
+        if (period != null && !period.startSure) unsure += "periodStart"
+        val interval = interval(clean)
+        if (interval != null && !interval.second) unsure += "interval"
 
         return InsuranceDocument(
             insurer = insurer(clean),
             contractNumber = contractNumber(clean),
-            coverage = coverage(clean),
+            coverage = coverage,
             sfLiability = sf.liability,
             sfComprehensive = sf.comprehensive,
-            deductiblePartialCents = partial,
-            deductibleFullCents = full,
+            deductiblePartialCents = ded.partial,
+            deductibleFullCents = ded.full,
             periodStart = period?.start,
             periodEnd = period?.end,
-            interval = interval(clean),
+            interval = interval?.first,
             premiumCents = premium(clean),
             unsure = unsure,
         )
@@ -261,50 +266,64 @@ object InsuranceParser {
         }
     }
 
-    private fun deductibles(rows: List<String>): Pair<Long?, Long?> {
+    private class Deductibles {
         var partial: Long? = null
         var full: Long? = null
+        val unsure = mutableSetOf<String>()
+    }
+
+    /** Erster sicherer Wert gewinnt; ein unsicherer Wert wird nur durch einen sicheren ersetzt. */
+    private fun Deductibles.put(isFull: Boolean, cents: Long, sure: Boolean) {
+        val key = if (isFull) "deductibleFullCents" else "deductiblePartialCents"
+        if ((if (isFull) full else partial) != null && (key !in unsure || !sure)) return
+        if (isFull) full = cents else partial = cents
+        if (sure) unsure -= key else unsure += key
+    }
+
+    private fun deductibles(rows: List<String>, coverage: Coverage?): Deductibles {
+        val result = Deductibles()
         rows.forEachIndexed { i, row ->
             val headerAbove = (maxOf(0, i - 2) until i).any { j -> sbKey.containsMatchIn(rows[j]) && sbCandidates(rows[j]).isEmpty() }
             if (!sbKey.containsMatchIn(row) && !(headerAbove && kindRegex.containsMatchIn(row))) return@forEachIndexed
             val candidates = sbCandidates(row)
-            var cursor = 0
+            if (candidates.isEmpty()) return@forEachIndexed
+            // Stehen die Kürzel vor den Beträgen („SB VK 500 / TK 150“) oder dahinter („SB 150 EUR TK, 500 EUR VK“)?
+            val kindsFirst = kindRegex.find(row)?.let { it.range.first < candidates.first().start } ?: false
             candidates.forEachIndexed { k, n ->
                 var kind: Boolean? = null
-                val before = kindRegex.findAll(row.substring(cursor, n.start)).lastOrNull()
-                if (before != null) {
-                    kind = isFull(before)
-                    cursor = n.end
+                if (kindsFirst) {
+                    val from = if (k > 0) candidates[k - 1].end else 0
+                    kind = kindRegex.findAll(row.substring(from, n.start)).lastOrNull()?.let { isFull(it) }
                 } else {
-                    val end = if (k < candidates.lastIndex) candidates[k + 1].start else row.length
-                    val after = kindRegex.find(row.substring(n.end, end))
-                    if (after != null) {
-                        kind = isFull(after)
-                        cursor = n.end + after.range.last + 1
-                    } else {
-                        cursor = n.end
-                    }
+                    val to = if (k < candidates.lastIndex) candidates[k + 1].start else row.length
+                    kind = kindRegex.find(row.substring(n.end, to))?.let { isFull(it) }
                 }
+                var sure = true
                 if (kind == null) {
+                    // Art nur aus einer Vorzeile: brauchbar, aber unsicher.
                     for (j in i - 1 downTo maxOf(0, i - 3)) {
                         val prev = kindRegex.findAll(rows[j]).lastOrNull() ?: continue
                         kind = isFull(prev)
+                        sure = false
                         break
                     }
                 }
-                when (kind) {
-                    true -> if (full == null) full = n.cents
-                    false -> if (partial == null) partial = n.cents
-                    null -> Unit
+                if (kind != null) {
+                    result.put(kind, n.cents, sure)
+                } else when (coverage) {
+                    // Ohne Hinweis in der Zeile: die erkannte Deckung bestimmt die Art, aber unsicher.
+                    Coverage.PARTIAL -> result.put(false, n.cents, sure = false)
+                    Coverage.COMPREHENSIVE -> result.put(true, n.cents, sure = false)
+                    else -> Unit
                 }
             }
         }
-        return partial to full
+        return result
     }
 
     // ---- Zeitraum ----
 
-    private class Period(val start: LocalDate, val end: LocalDate, val endSure: Boolean)
+    private class Period(val start: LocalDate, val end: LocalDate, val endSure: Boolean, val startSure: Boolean = true)
 
     private val rangeGap = Regex(
         """(?:\s*\d{1,2}:\d{2}(?:\s*Uhr)?)?\s*(?:bis(?:\s+(?:zum|einschließlich))?|zum|[-–—])\s*(?:\d{1,2}:\d{2}(?:\s*Uhr)?\s*)?""",
@@ -317,6 +336,20 @@ object InsuranceParser {
     /** Ende genau n Monate nach dem Beginn am selben Kalendertag (Ablauf mittags): einen Tag abziehen. */
     private fun adjustEnd(start: LocalDate, end: LocalDate): LocalDate =
         if (end.isAfter(start) && end.dayOfMonth == start.dayOfMonth) end.minusDays(1) else end
+
+    private val bisKey = Regex("""(?<![\p{L}])bis(?:\s+(?:zum|einschließlich))?""", ci)
+    private val endBlock = Regex("""k(?:ü|ue|u)nd|f(?:ä|ae|a)llig|frist|zahlbar""", ci)
+
+    /** Nur ein Ende erkennbar: Beginn = Ende − 1 Jahr + 1 Tag, beides unsicher. Ablauf auf einen Monatsersten endet am Vortag. */
+    private fun endOnly(rows: List<String>): Period? {
+        val usable = rows.filter { !endBlock.containsMatchIn(it) }
+        val end = OcrParse.dateAfter(usable, endKey) ?: usable.firstNotNullOfOrNull { row ->
+            val m = bisKey.find(row) ?: return@firstNotNullOfOrNull null
+            OcrParse.dates(row).firstOrNull { it.first.first >= m.range.last }?.second
+        } ?: return null
+        val last = if (end.dayOfMonth == 1) end.minusDays(1) else end
+        return Period(last.minusYears(1).plusDays(1), last, endSure = false, startSure = false)
+    }
 
     private fun period(rows: List<String>): Period? {
         val ranges = mutableListOf<Pair<String, Pair<LocalDate, LocalDate>>>()
@@ -333,7 +366,7 @@ object InsuranceParser {
         val range = ranges.firstOrNull { rangeKeyword.containsMatchIn(it.first) } ?: ranges.firstOrNull()
         if (range != null) return Period(range.second.first, adjustEnd(range.second.first, range.second.second), true)
 
-        val start = OcrParse.dateAfter(rows, beginKey) ?: return null
+        val start = OcrParse.dateAfter(rows, beginKey) ?: return endOnly(rows)
         val end = OcrParse.dateAfter(rows, endKey)
         if (end != null && end.isAfter(start)) return Period(start, adjustEnd(start, end), true)
         return Period(start, start.plusYears(1).minusDays(1), false)
@@ -356,13 +389,14 @@ object InsuranceParser {
         else -> null
     }
 
-    private fun interval(rows: List<String>): PaymentInterval? {
+    /** Zahlweise und ob sie sicher ist; Kündigungszeilen zählen nie, der Fallback ohne Schlüsselwort ist unsicher. */
+    private fun interval(rows: List<String>): Pair<PaymentInterval, Boolean>? {
         rows.forEachIndexed { i, row ->
-            if (!payKey.containsMatchIn(row)) return@forEachIndexed
-            (intervalOf(row) ?: rows.getOrNull(i + 1)?.takeIf { !payKey.containsMatchIn(it) }?.let { intervalOf(it) })
-                ?.let { return it }
+            if (!payKey.containsMatchIn(row) || cancelWord.containsMatchIn(row)) return@forEachIndexed
+            val next = rows.getOrNull(i + 1)?.takeIf { !payKey.containsMatchIn(it) && !cancelWord.containsMatchIn(it) }
+            (intervalOf(row) ?: next?.let { intervalOf(it) })?.let { return it to true }
         }
-        return rows.filter { !cancelWord.containsMatchIn(it) }.firstNotNullOfOrNull { intervalOf(it) }
+        return rows.filter { !cancelWord.containsMatchIn(it) }.firstNotNullOfOrNull { intervalOf(it) }?.let { it to false }
     }
 
     // ---- Beitrag ----
@@ -377,6 +411,35 @@ object InsuranceParser {
         Regex("""(?<![\p{L}])Beitrag(?![\p{L}])""", ci),
     )
 
+    private val moneyAfter = Regex("""^\s*(?:€|EUR\b|Euro\b|,--?|\.--?)""", ci)
+    private val moneyBefore = Regex("""(?<![\p{L}])(?:€|EUR|Euro)\s*$""", ci)
+
+    /** Beträge ab Position [from]: zwei Nachkommastellen haben Vorrang, ganze Zahlen zählen nur mit Währung davor/dahinter. */
+    private fun premiumIn(row: String, from: Int): List<OcrNumber> {
+        val nums = OcrParse.numbers(row, dotIsThousands = true).filter {
+            it.start >= from && it.value > 0 && !OcrParse.followedByPercent(row, it)
+        }
+        val exact = nums.filter { it.decimals == 2 }
+        if (exact.isNotEmpty()) return exact
+        return nums.filter {
+            it.decimals == 0 && (moneyAfter.containsMatchIn(row.substring(it.end)) || moneyBefore.containsMatchIn(row.substring(0, it.start)))
+        }
+    }
+
+    private fun premiumAfter(rows: List<String>, keyword: Regex): OcrNumber? {
+        rows.forEachIndexed { i, row ->
+            val m = keyword.find(row) ?: return@forEachIndexed
+            premiumIn(row, m.range.last).firstOrNull()?.let { return it }
+            if (premiumIn(row, 0).isEmpty()) {
+                rows.getOrNull(i + 1)?.let { next ->
+                    val a = premiumIn(next, 0)
+                    if (a.size == 1 && next.count { it.isLetter() } <= 4) return a.first()
+                }
+            }
+        }
+        return null
+    }
+
     private fun premium(rows: List<String>): Long? =
-        premiumKeys.firstNotNullOfOrNull { OcrParse.amountAfter(rows, it)?.cents }
+        premiumKeys.firstNotNullOfOrNull { premiumAfter(rows, it)?.cents }
 }

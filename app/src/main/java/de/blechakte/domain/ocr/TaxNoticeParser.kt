@@ -88,6 +88,7 @@ object TaxNoticeParser {
     // ---- Betrag ----
 
     private val currencyAfter = Regex("""^\s*(?:€|EUR\b|Euro\b|,-|\.-)""", ci)
+    private val currencyBefore = Regex("""(?<![\p{L}])(?:€|EUR|Euro)\s*$""", ci)
     private val amountKeys = listOf(
         Regex("""Jahressteuer""", ci),
         Regex("""Steuer\s+betr(?:ä|ae|a)gt""", ci),
@@ -95,11 +96,12 @@ object TaxNoticeParser {
         Regex("""j(?:ä|ae|a)hrlich""", ci),
     )
 
-    /** Beträge einer Zeile: zwei Nachkommastellen oder ganze Zahl mit Währungszeichen. */
+    /** Beträge einer Zeile: zwei Nachkommastellen oder ganze Zahl mit Währung davor oder dahinter („EUR 284“, „284,- Euro“). */
     private fun amountsIn(row: String): List<OcrNumber> =
         OcrParse.numbers(row, dotIsThousands = true).filter { n ->
             n.value > 0 && !OcrParse.followedByPercent(row, n) &&
-                (n.decimals == 2 || (n.decimals == 0 && currencyAfter.containsMatchIn(row.substring(n.end))))
+                (n.decimals == 2 || (n.decimals == 0 && (currencyAfter.containsMatchIn(row.substring(n.end)) ||
+                    currencyBefore.containsMatchIn(row.substring(0, n.start)))))
         }
 
     /** Betrag in Cent und ob er sicher ist. */
@@ -141,6 +143,7 @@ object TaxNoticeParser {
     private val firstToken = Regex("""[A-Za-z]{1,2}\d[\d.]*""")
     private val digitToken = Regex("""\d[\d.]*""")
     private val dateToken = Regex("""\d{1,2}\.\d{1,2}\.\d{2,4}""")
+    private val currencyToken = Regex("""(?:€|EUR|Euro|,-+|\.-+)""", ci)
 
     private fun reference(rows: List<String>): String? {
         rows.forEachIndexed { i, row ->
@@ -152,7 +155,7 @@ object TaxNoticeParser {
         return null
     }
 
-    /** Optionaler Buchstabe(n) und Zifferngruppen, Leerzeichen und Punkte wie gedruckt. Mindestens sechs Ziffern. */
+    /** Optionaler Buchstabe(n) und Zifferngruppen, Leerzeichen und Punkte wie gedruckt. Mindestens vier Ziffern; weder Datum noch Geldbetrag. */
     private fun referenceFrom(text: String): String? {
         val tokens = text.split(' ')
         val taken = mutableListOf<String>()
@@ -171,8 +174,11 @@ object TaxNoticeParser {
             taken += t
             i++
         }
+        // Steht eine Währung dahinter, ist es ein Geldbetrag.
+        if (tokens.getOrNull(i)?.let { currencyToken.matches(it) } == true) return null
         val value = taken.joinToString(" ").trim().trimEnd('.')
-        return value.takeIf { v -> v.count { it.isDigit() } >= 6 }
+        if (OcrParse.dates(value).isNotEmpty()) return null
+        return value.takeIf { v -> v.count { it.isDigit() } >= 4 }
     }
 
     // ---- Kennzeichen ----
