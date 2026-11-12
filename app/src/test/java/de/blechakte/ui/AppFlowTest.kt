@@ -24,7 +24,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import de.blechakte.BlechakteApp
 import de.blechakte.MainActivity
+import de.blechakte.data.fuelprice.FuelPriceService
+import de.blechakte.data.location.LocationService
+import de.blechakte.data.location.LocationService.Position
 import de.blechakte.data.ocr.TextRecognizer
+import de.blechakte.domain.fuelprice.FuelGrade
+import de.blechakte.domain.fuelprice.Station
+import de.blechakte.domain.fuelprice.StationLookup
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,14 +160,28 @@ class AppFlowTest {
         waitForTimeline()
         waitFor("Aral", substring = true)
 
+        // Tankstellensuche: Schlüssel, Standortfreigabe und eine Station mit Dieselpreis (Attrappen).
+        app.container.settings.tankerkoenigApiKey = "12345678-1234-1234-1234-123456789abc"
+        app.container.locationService = object : LocationService(app) {
+            override fun hasPermission() = true
+            override suspend fun currentPosition() = Position.Found(52.52, 13.41, false)
+        }
+        app.container.fuelPriceService = object : FuelPriceService {
+            override suspend fun stationsNear(latitude: Double, longitude: Double, radiusKm: Double) = StationLookup.Found(
+                listOf(Station("1", "Shell", "Hauptstr. 1, 10115 Berlin", 0.08, true, mapOf(FuelGrade.DIESEL to 1_600L))),
+                System.currentTimeMillis(),
+            )
+        }
+
         // Zweite Tankung über gefahrene km, bezahlt mit Tankkarte und aus Kosten ausgeschlossen
         click("Tanken")
         waitFor("Gefahrene km")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction() and hasText("Preis") and hasText("1,600")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction() and hasText("Name, z. B. Aral") and hasText("Shell")).assertExists()
+        screenshot("04a_tankstelle_preis")
         rule.onNodeWithText("Gefahrene km").performClick()
         type("Gefahrene km seit letzter Tankung", "800")
         type("Menge", "48")
-        type("Preis", "1,60")
-        type("Name, z. B. Aral", "Shell")
         choose("Zahlart", "Tankkarte")
         choose("Karte", "UTA")
         switch("Aus Kostenrechnung ausschließen")
@@ -282,5 +302,6 @@ class AppFlowTest {
         rule.onNodeWithContentDescription("Export und Backup").performClick()
         waitFor("Backup erstellen")
         screenshot("10_export")
+        app.container.settings.tankerkoenigApiKey = ""
     }
 }

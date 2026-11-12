@@ -1,9 +1,16 @@
 package de.blechakte.ui.entries
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import de.blechakte.data.location.LocationService
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -12,11 +19,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +43,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.db.ChargingPoint
+import de.blechakte.data.fuelprice.FuelPriceService
+import de.blechakte.data.settings.AppSettings
+import de.blechakte.domain.fuelprice.FuelGrade
+import de.blechakte.domain.fuelprice.Station
+import de.blechakte.domain.fuelprice.StationChoice
 import de.blechakte.data.db.FuelEntryEntity
 import de.blechakte.data.db.VehicleEntity
 import de.blechakte.data.files.AttachmentStore
@@ -51,11 +67,15 @@ import de.blechakte.ui.common.DateInput
 import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
+import de.blechakte.ui.common.Suggestions
 import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToLong
 
 data class FuelForm(
@@ -92,13 +112,16 @@ data class FuelForm(
 class FuelEditViewModel(
     private val repository: BlechakteRepository,
     store: AttachmentStore,
-    location: LocationService,
+    private val location: LocationService,
     recognizer: TextRecognizer,
+    prices: FuelPriceService,
+    private val settings: AppSettings,
     handle: SavedStateHandle,
 ) : ViewModel() {
     private val route = handle.toRoute<FuelEditRoute>()
 
     val addressLocator = AddressLocator(location, viewModelScope)
+    val finder = StationFinder(location::currentPosition, prices, viewModelScope) { settings.tankerkoenigApiKey.isNotBlank() }
     val isNew = route.entryId == null
     private var original: FuelEntryEntity? = null
 
@@ -111,6 +134,12 @@ class FuelEditViewModel(
         private set
     var knownCards by mutableStateOf<List<String>>(emptyList())
         private set
+    /** Gewählte Kraftstoffsorte für den Tankstellenpreis; null bei Elektroantrieb. */
+    var grade by mutableStateOf<FuelGrade?>(null)
+        private set
+    /** Bekannte Ladepunkte mit zuletzt bezahltem Preis (nur für Einheit kWh). */
+    var chargingPoints by mutableStateOf<List<ChargingPoint>>(emptyList())
+        private set
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val receipt = FuelReceiptParser.parse(rows)
         attachments.suggestion = OcrSuggestion(receipt.fields()) { apply(receipt) }
@@ -121,6 +150,8 @@ class FuelEditViewModel(
             val v = repository.getVehicle(route.vehicleId)
             vehicle = v
             knownCards = repository.knownFuelCards()
+            chargingPoints = repository.knownChargingPoints()
+            grade = v?.let { StationChoice.defaultGrade(it.fuelType, settings.fuelGrade(it.id)) }
             val entry = route.entryId?.let { repository.getFuel(it) }
             if (entry != null) {
                 original = entry
@@ -153,6 +184,10 @@ class FuelEditViewModel(
                     fuelCard = lastCard.orEmpty(),
                     excludeFromCosts = lastCard?.let { repository.lastExcludeForCard(it) } ?: false,
                 )
+                // Nur mit Schlüssel und bereits erteilter Standortfreigabe von selbst suchen.
+                if (form.unit == EnergyUnit.LITER && grade != null && settings.tankerkoenigApiKey.isNotBlank() &&
+                    location.hasPermission()
+                ) searchStation()
             }
         }
     }
@@ -184,6 +219,53 @@ class FuelEditViewModel(
             update { copy(customCard = cardOptions.none { it.equals(card, ignoreCase = true) }) }
             setFuelCard(cardOptions.firstOrNull { it.equals(card, ignoreCase = true) } ?: card)
         }
+    }
+
+    fun searchStation() = finder.search(::applyStation)
+
+    /** Tippt der Mensch eine Station an, wird sie wie eine vorausgewählte übernommen. */
+    fun pickStation(station: Station) {
+        finder.select(station)
+        applyStation(station)
+    }
+
+    fun chooseGrade(g: FuelGrade) {
+        grade = g
+        vehicle?.let { settings.setFuelGrade(it.id, g) }
+        finder.selected?.let(::applyStation)
+    }
+
+    /** Name, Adresse und (falls für die Sorte bekannt) Preis der Station ins Formular übernehmen. */
+    private fun applyStation(station: Station) {
+        val milli = grade?.let { station.pricesMilli[it] }
+        update {
+            copy(
+                station = station.name,
+                address = station.address.ifBlank { address },
+                price = milli?.let(Formats::milliPlain) ?: price,
+            ).recalculated()
+        }
+    }
+
+    /** Übernimmt einen bekannten Ladepunkt; der letzte Preis nur, wenn das Preisfeld noch leer ist. */
+    fun pickChargingPoint(name: String) {
+        val point = chargingPoints.firstOrNull { it.stationName == name } ?: return
+        update {
+            copy(
+                station = point.stationName,
+                address = point.stationAddress.ifBlank { address },
+                price = if (price.isBlank()) point.unitPriceMilli?.let(Formats::milliPlain) ?: price else price,
+            ).recalculated()
+        }
+    }
+
+    /** „Zuletzt hier: 0,590 €/kWh“, wenn Name und Adresse zu einem bekannten Ladepunkt passen. */
+    fun chargingHint(f: FuelForm = form): String? {
+        if (f.unit != EnergyUnit.KWH) return null
+        val point = chargingPoints.firstOrNull {
+            it.stationName.equals(f.station.trim(), ignoreCase = true) && it.stationAddress.equals(f.address.trim(), ignoreCase = true)
+        } ?: return null
+        return point.unitPriceMilli?.let { "Zuletzt hier: ${Formats.milliPlain(it)} €/kWh" }
     }
 
     fun setQuantity(v: String) = update { copy(quantity = v).recalculated() }
@@ -295,10 +377,14 @@ class FuelEditViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
-    val vm = appViewModel { c, h -> FuelEditViewModel(c.repository, c.attachmentStore, c.locationService, c.textRecognizer, h) }
+    val vm = appViewModel { c, h -> FuelEditViewModel(c.repository, c.attachmentStore, c.locationService, c.textRecognizer, c.fuelPriceService, c.settings, h) }
     val f = vm.form
     val units = vm.vehicle?.fuelType?.units ?: listOf(EnergyUnit.LITER)
     var confirmDelete by remember { mutableStateOf(false) }
+    val grades = vm.vehicle?.fuelType?.let(StationChoice::gradesFor).orEmpty()
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) vm.searchStation() else vm.finder.message = StationFinder.NO_PERMISSION
+    }
 
     Scaffold(
         topBar = {
@@ -354,6 +440,7 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
                 NumberInput(f.quantity, vm::setQuantity, "Menge", Modifier.weight(1f), suffix = f.unit.label, error = vm.quantityError(f))
                 NumberInput(f.price, vm::setPrice, "Preis", Modifier.weight(1f), suffix = "€/${f.unit.label}")
             }
+            vm.chargingHint(f)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             NumberInput(
                 f.total, vm::setTotal, "Gesamt", suffix = "€", error = vm.totalError(f),
                 supporting = if (!f.totalManual) "Wird aus Menge × Preis berechnet" else null,
@@ -369,7 +456,13 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             )
 
             SectionTitle(if (f.unit == EnergyUnit.KWH) "Ladepunkt" else "Tankstelle")
+            if (f.unit == EnergyUnit.LITER && grades.isNotEmpty()) {
+                StationSearch(vm, grades) {
+                    if (vm.addressLocator.hasPermission()) vm.searchStation() else permission.launch(LOCATION_PERMISSIONS)
+                }
+            }
             TextInput(f.station, { vm.update { copy(station = it) } }, "Name, z. B. Aral")
+            if (f.unit == EnergyUnit.KWH) Suggestions(f.station, vm.chargingPoints.map { it.stationName }.distinct(), vm::pickChargingPoint)
             LocationAddressField(f.address, { vm.update { copy(address = it) } }, "Adresse", vm.addressLocator)
 
             SectionTitle("Bezahlung")
@@ -407,6 +500,45 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
             confirmLabel = "Löschen",
             onConfirm = { vm.delete(onBack) },
             onDismiss = { confirmDelete = false },
+        )
+    }
+}
+
+private val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Suchknopf, Sortenwahl und Trefferliste der Tankstellensuche. */
+@Composable
+private fun StationSearch(vm: FuelEditViewModel, grades: List<FuelGrade>, onSearch: () -> Unit) {
+    val finder = vm.finder
+    OutlinedButton(onClick = onSearch, enabled = !finder.searching, modifier = Modifier.fillMaxWidth()) {
+        if (finder.searching) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.Default.LocalGasStation, null, Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("Tankstelle und Preis suchen")
+    }
+    finder.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    if (grades.size > 1) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            grades.forEach { g -> FilterChip(selected = vm.grade == g, onClick = { vm.chooseGrade(g) }, label = { Text(g.label) }) }
+        }
+    }
+    finder.stations.forEach { st ->
+        FilterChip(
+            selected = finder.selected?.id == st.id,
+            onClick = { vm.pickStation(st) },
+            label = { Text(StationChoice.label(st, vm.grade)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    finder.fetchedAtMillis?.let { at ->
+        val time = TIME_FORMAT.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        Text(
+            "Preise: Tankerkönig / MTS-K (CC BY 4.0), Stand $time",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

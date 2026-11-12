@@ -26,6 +26,9 @@ interface VehicleDao {
     suspend fun softDelete(id: String, now: Long)
 }
 
+/** Ladepunkt aus früheren kWh-Einträgen mit dem zuletzt bezahlten Preis (keine Tabelle). */
+data class ChargingPoint(val stationName: String, val stationAddress: String, val unitPriceMilli: Long?)
+
 @Dao
 interface FuelDao {
     @Query("SELECT * FROM fuel_entry WHERE deletedAt IS NULL")
@@ -56,6 +59,13 @@ interface FuelDao {
 
     @Query("SELECT DISTINCT fuelCard FROM fuel_entry WHERE fuelCard != '' AND deletedAt IS NULL ORDER BY fuelCard")
     suspend fun knownFuelCards(): List<String>
+
+    /** Alle kWh-Einträge mit Ladepunkt, neueste zuerst; je Name und Adresse zählt der erste Treffer (siehe Repository). */
+    @Query(
+        "SELECT stationName, stationAddress, unitPriceMilli FROM fuel_entry " +
+            "WHERE unit = 'KWH' AND deletedAt IS NULL AND stationName != '' ORDER BY date DESC, odometerKm DESC, updatedAt DESC",
+    )
+    suspend fun chargingEntries(): List<ChargingPoint>
 
     @Query("SELECT id FROM fuel_entry WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
     suspend fun idsForVehicle(vehicleId: String): List<String>

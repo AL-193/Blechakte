@@ -6,6 +6,7 @@ import de.blechakte.data.db.AttachmentEntity
 import de.blechakte.data.db.BlechakteDatabase
 import de.blechakte.data.db.CostEntryEntity
 import de.blechakte.data.db.CostLineItemEntity
+import de.blechakte.data.db.ChargingPoint
 import de.blechakte.data.db.FuelEntryEntity
 import de.blechakte.data.db.InsuranceEntity
 import de.blechakte.data.db.ReminderEntity
@@ -114,6 +115,10 @@ class BlechakteRepository(
         if (card.isBlank()) null else fuelDao.lastExcludeForCard(card.trim())
 
     suspend fun knownFuelCards(): List<String> = fuelDao.knownFuelCards()
+
+    /** Bekannte Ladepunkte (Name + Adresse) mit dem Preis der jeweils neuesten Ladung. */
+    suspend fun knownChargingPoints(): List<ChargingPoint> =
+        fuelDao.chargingEntries().distinctBy { it.stationName to it.stationAddress }
 
     suspend fun lastFuelCard(vehicleId: String): String? = fuelDao.lastFuelCard(vehicleId)
 

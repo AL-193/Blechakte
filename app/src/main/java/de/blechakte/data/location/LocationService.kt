@@ -30,7 +30,7 @@ import kotlin.coroutines.resume
  * Ermittelt einmalig den aktuellen Standort und wandelt ihn in eine Adresse um.
  * Läuft nur auf Knopfdruck, nie im Hintergrund. Koordinaten werden nicht gespeichert.
  */
-class LocationService(private val context: Context) {
+open class LocationService(private val context: Context) {
 
     sealed interface Result {
         data class Found(val address: String, val approximate: Boolean) : Result
@@ -47,7 +47,7 @@ class LocationService(private val context: Context) {
         data object NoFix : Position
     }
 
-    fun hasPermission(): Boolean = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    open fun hasPermission(): Boolean = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -64,7 +64,7 @@ class LocationService(private val context: Context) {
     }
 
     /** Einmalige Positionsbestimmung; die Koordinaten werden nirgends gespeichert. */
-    suspend fun currentPosition(): Position {
+    open suspend fun currentPosition(): Position {
         if (!hasPermission()) return Position.NoPermission
         val manager = context.getSystemService(LocationManager::class.java)
         if (manager == null || !LocationManagerCompat.isLocationEnabled(manager)) return Position.LocationOff

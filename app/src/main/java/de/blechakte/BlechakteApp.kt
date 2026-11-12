@@ -40,7 +40,8 @@ class AppContainer(app: Application) {
     val attachmentStore = AttachmentStore(app)
     val repository = BlechakteRepository(database, attachmentStore)
     val exportService = ExportService(app, database, repository, attachmentStore)
-    val locationService = LocationService(app)
+    /** Standort; in Tests durch eine Unterklasse ersetzbar. */
+    var locationService = LocationService(app)
     val reminderNotifier = ReminderNotifier(app, repository)
 
     /** Texterkennung für Belege; in Tests durch eine Attrappe ersetzbar. */
