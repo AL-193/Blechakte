@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_fuel_label">Schnell tanken</string>
+    <string name="widget_fuel_description">Öffnet das Tankformular des zuletzt getankten Fahrzeugs</string>
+</resources>

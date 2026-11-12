@@ -36,14 +36,28 @@ import kotlinx.serialization.Serializable
 
 /**
  * @param openVehicleId Fahrzeug, dessen Termine geöffnet werden sollen (aus einer Benachrichtigung).
+ * @param openFuelVehicleId Fahrzeug, für das das Tankformular geöffnet werden soll (aus dem Widget).
  */
 @Composable
-fun BlechakteNavHost(openVehicleId: String? = null, onOpened: () -> Unit = {}) {
+fun BlechakteNavHost(
+    openVehicleId: String? = null,
+    onOpened: () -> Unit = {},
+    openFuelVehicleId: String? = null,
+    onFuelOpened: () -> Unit = {},
+) {
     val nav = rememberNavController()
     LaunchedEffect(openVehicleId) {
         if (openVehicleId != null) {
             nav.navigate(VehicleDetailRoute(openVehicleId, tab = 1)) { launchSingleTop = true }
             onOpened()
+        }
+    }
+    LaunchedEffect(openFuelVehicleId) {
+        if (openFuelVehicleId != null) {
+            // Erst die Fahrzeugansicht, darüber das Formular: „Zurück“ landet in der Fahrzeugansicht.
+            nav.navigate(VehicleDetailRoute(openFuelVehicleId)) { launchSingleTop = true }
+            nav.navigate(FuelEditRoute(openFuelVehicleId))
+            onFuelOpened()
         }
     }
     val back: () -> Unit = { nav.popBackStack() }

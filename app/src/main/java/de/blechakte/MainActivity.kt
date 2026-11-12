@@ -18,15 +18,20 @@ import de.blechakte.data.reminders.ReminderNotifier
 import de.blechakte.ui.BlechakteNavHost
 import de.blechakte.ui.entries.LocalAttachmentFiles
 import de.blechakte.ui.theme.BlechakteTheme
+import de.blechakte.widget.FuelWidget
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Aus einer Termin-Benachrichtigung: dieses Fahrzeug mit dem Tab „Termine“ öffnen. */
     private var openVehicleId by mutableStateOf<String?>(null)
 
+    /** Aus dem Widget „Schnell tanken“: für dieses Fahrzeug direkt das Tankformular öffnen. */
+    private var openFuelVehicleId by mutableStateOf<String?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(ReminderNotifier.EXTRA_VEHICLE_ID)?.let { openVehicleId = it }
+        intent.getStringExtra(FuelWidget.EXTRA_FUEL_VEHICLE_ID)?.let { openFuelVehicleId = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,17 +40,27 @@ class MainActivity : ComponentActivity() {
         val container = (application as BlechakteApp).container
         val repository = container.repository
         // Nur beim ersten Start auswerten, nicht erneut nach Drehen des Geräts.
-        if (savedInstanceState == null) openVehicleId = intent.getStringExtra(ReminderNotifier.EXTRA_VEHICLE_ID)
+        if (savedInstanceState == null) {
+            openVehicleId = intent.getStringExtra(ReminderNotifier.EXTRA_VEHICLE_ID)
+            openFuelVehicleId = intent.getStringExtra(FuelWidget.EXTRA_FUEL_VEHICLE_ID)
+        }
         // Beim Öffnen prüfen, ob Termine fällig geworden sind (zusätzlich zur Hintergrundprüfung).
         lifecycleScope.launch { container.reminderNotifier.check() }
         setContent {
             BlechakteTheme {
                 CompositionLocalProvider(LocalAttachmentFiles provides repository::fileOf) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        BlechakteNavHost(openVehicleId = openVehicleId, onOpened = { openVehicleId = null })
+                        BlechakteNavHost(
+                            openVehicleId = openVehicleId,
+                            onOpened = { openVehicleId = null },
+                            openFuelVehicleId = openFuelVehicleId,
+                            onFuelOpened = { openFuelVehicleId = null },
+                        )
                     }
                 }
             }
         }
+        // Widget-Name auffrischen (Fahrzeuge angelegt/umbenannt).
+        FuelWidget.refresh(this)
     }
 }
