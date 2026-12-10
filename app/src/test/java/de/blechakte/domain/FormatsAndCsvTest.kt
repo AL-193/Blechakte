@@ -39,7 +39,7 @@ class FormatsAndCsvTest {
                 id = "1", vehicleId = "v", kind = EntryKind.FUEL, date = LocalDate.of(2026, 11, 10),
                 odometerKm = 123456, title = "Aral; Hauptstraße", amountCents = 6450, quantity = 36.05,
                 unit = EnergyUnit.LITER, unitPriceMilli = 1789, paymentMethod = PaymentMethod.FUEL_CARD,
-                fuelCard = "UTA", excludeFromCosts = true, note = "Sagte \"voll\"",
+                fuelCard = "UTA", excludeFromCosts = true, note = "Sagte \"voll\"", trailer = TrailerUse.PARTLY,
             ),
         )
         val csv = CsvExport.write(entries, mapOf("v" to CsvExport.VehicleInfo("Bulli", "B-AB 123")))
@@ -48,7 +48,7 @@ class FormatsAndCsvTest {
         assertEquals(CsvExport.header.joinToString(";"), lines[0])
         assertEquals(
             "10.11.2026;Bulli;B-AB 123;Tankung;Tankung;\"Aral; Hauptstraße\";123456;36,05;l;1,789;64,50;ja;" +
-                "Tankkarte;UTA;ja;;;\"Sagte \"\"voll\"\"\";;",
+                "Tankkarte;UTA;ja;;;\"Sagte \"\"voll\"\"\";;;teilweise",
             lines[1],
         )
     }
