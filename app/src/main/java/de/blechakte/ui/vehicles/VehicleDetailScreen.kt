@@ -320,7 +320,8 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
                 subtitle(entry, consumption, distanceKm),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                // Tankungen haben die meisten Angaben (Strecke, Anhänger, Menge, Preis, km-Stand, Verbrauch).
+                maxLines = if (entry.kind == EntryKind.FUEL) 3 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

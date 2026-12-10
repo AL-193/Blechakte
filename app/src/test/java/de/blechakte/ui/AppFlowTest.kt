@@ -148,12 +148,18 @@ class AppFlowTest {
         }
         waitFor("Aus dem Beleg gelesen")
         screenshot("03a_beleg_gelesen")
-        click("Übernehmen")
+        // Einzelne Werte lassen sich abhaken; übernommen wird nur, was angehakt ist.
+        click("Sorte")
+        waitFor("6 von 7 übernehmen")
+        screenshot("03b_beleg_abgehakt")
+        click("6 von 7 übernehmen")
         waitFor("Werte aus dem Beleg übernommen")
         rule.onNode(hasSetTextAction() and hasText("Menge") and hasText("40,00")).assertExists()
         rule.onNode(hasSetTextAction() and hasText("Preis") and hasText("1,500")).assertExists()
         rule.onNode(hasSetTextAction() and hasText("60,00")).assertExists()
         rule.onNode(hasSetTextAction() and hasText("Hauptstr. 12, 30159 Hannover")).assertExists()
+        // Die abgehakte Sorte landet nicht in der Notiz.
+        rule.onNode(hasSetTextAction() and hasText("Notiz") and hasText("Diesel", substring = true)).assertDoesNotExist()
         rule.onNode(hasSetTextAction() and hasText("Name, z. B. Aral") and hasText("Aral")).assertExists()
         type("km-Stand", "10000")
         screenshot("03_tankung")
