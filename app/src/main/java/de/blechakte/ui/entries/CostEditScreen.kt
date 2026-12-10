@@ -110,7 +110,7 @@ class CostEditViewModel(
         private set
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val invoice = InvoiceParser.parse(rows)
-        attachments.suggestion = OcrSuggestion(invoice.fields()) { apply(invoice) }
+        attachments.suggestion = OcrSuggestion(invoice.fields()) { keys -> apply(invoice.only(keys)) }
     }
 
     init {

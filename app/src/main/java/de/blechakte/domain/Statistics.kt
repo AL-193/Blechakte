@@ -2,6 +2,7 @@ package de.blechakte.domain
 
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 
 data class StatsFilter(
     val from: LocalDate? = null,
@@ -18,11 +19,26 @@ data class MonthBucket(val month: YearMonth, val centsByGroup: Map<CostGroup, Lo
     val totalCents: Long get() = centsByGroup.values.sum()
 }
 
+/**
+ * Verbrauch mit Anhänger („teilweise“ und „überwiegend“ zusammen) im Vergleich zu Strecken ohne.
+ * [withoutPer100Km] ist null, wenn es im Zeitraum keine Strecke ohne Anhänger gibt.
+ */
+data class TrailerConsumption(
+    val withPer100Km: Double,
+    val withKm: Int,
+    val withoutPer100Km: Double?,
+) {
+    /** Mehrverbrauch mit Anhänger gegenüber ohne, in l bzw. kWh je 100 km. */
+    val extraPer100Km: Double? get() = withoutPer100Km?.let { withPer100Km - it }
+}
+
 data class StatsResult(
     /** Gefahrene Strecke im Zeitraum laut km-Ständen, null bei weniger als zwei Ständen. */
     val distanceKm: Int?,
     /** Durchschnittsverbrauch je Einheit (l/100 km, kWh/100 km) nach der Volltank-Methode. */
     val consumptionPer100Km: Map<EnergyUnit, Double>,
+    /** Verbrauch mit Anhänger je Einheit; nur für Einheiten mit mindestens einer Strecke mit Anhänger. */
+    val trailerConsumption: Map<EnergyUnit, TrailerConsumption> = emptyMap(),
     /** Kraftstoff-/Stromkosten je 100 km. */
     val energyCostPer100KmCents: Double?,
     /** Alle Kosten der gewählten Gruppen je km. */
@@ -55,6 +71,9 @@ object Statistics {
 
         val consumption = EnergyUnit.entries.mapNotNull { unit ->
             averageConsumption(fuel.filter { it.unit == unit })?.let { unit to it }
+        }.toMap()
+        val trailerConsumption = EnergyUnit.entries.mapNotNull { unit ->
+            trailerConsumption(fuel.filter { it.unit == unit })?.let { unit to it }
         }.toMap()
 
         // Die erste Tankung im Zeitraum „öffnet“ die Strecke: ihr Kraftstoff wurde vorher verfahren.
@@ -90,6 +109,7 @@ object Statistics {
         return StatsResult(
             distanceKm = distance,
             consumptionPer100Km = consumption,
+            trailerConsumption = trailerConsumption,
             energyCostPer100KmCents = energyCostPer100,
             totalCostPerKmCents = totalPerKm,
             totalCents = months.sumOf { it.totalCents },
@@ -110,26 +130,88 @@ object Statistics {
         return if (distance > 0) quantity * 100.0 / distance else null
     }
 
+    /**
+     * Verbrauch mit und ohne Anhänger über die Intervalle zwischen zwei Volltankungen. Ein Intervall zählt
+     * mit der höchsten Anhänger-Stufe seiner Tankungen; null, wenn kein Intervall mit Anhänger gefahren wurde.
+     */
+    fun trailerConsumption(entriesOfOneUnit: List<LedgerEntry>): TrailerConsumption? {
+        var withQ = 0.0
+        var withD = 0
+        var withoutQ = 0.0
+        var withoutD = 0
+        walk(entriesOfOneUnit) { _, q, d, trailer ->
+            if (trailer == TrailerUse.NONE) {
+                withoutQ += q; withoutD += d
+            } else {
+                withQ += q; withD += d
+            }
+        }
+        if (withD <= 0) return null
+        return TrailerConsumption(
+            withPer100Km = withQ * 100.0 / withD,
+            withKm = withD,
+            withoutPer100Km = if (withoutD > 0) withoutQ * 100.0 / withoutD else null,
+        )
+    }
+
     /** Verbrauch je Volltankung (Eintrags-ID → l bzw. kWh je 100 km), für die Zeitleiste. */
     fun consumptionByEntry(entries: List<LedgerEntry>): Map<String, Double> {
         val result = mutableMapOf<String, Double>()
         EnergyUnit.entries.forEach { unit ->
-            walk(entries.filter { it.kind == EntryKind.FUEL && it.unit == unit }) { entry, q, d ->
+            walk(entries.filter { it.kind == EntryKind.FUEL && it.unit == unit }) { entry, q, d, _ ->
                 result[entry.id] = q * 100.0 / d
             }
         }
         return result
     }
 
+    /**
+     * Gefahrene km seit der vorigen Tankung (Eintrags-ID → km), für die Zeitleiste. Wie der Hinweis im
+     * Tankformular zählt jede Tankung oder Ladung des Fahrzeugs als vorige, gleich welche Einheit.
+     * Fehlt die Angabe bei „Vorherige Tankung nicht erfasst“: Die Strecke umfasst dann mehr als eine Füllung.
+     */
+    fun distanceByEntry(entries: List<LedgerEntry>): Map<String, Int> {
+        val result = mutableMapOf<String, Int>()
+        entries.filter { it.kind == EntryKind.FUEL && it.odometerKm != null }
+            .groupBy { it.vehicleId }
+            .values
+            .forEach { fuel ->
+                fuel.sortedWith(odometerOrder).zipWithNext { prev, e ->
+                    val d = e.odometerKm!! - prev.odometerKm!!
+                    if (!e.missedPrevious && d > 0) result[e.id] = d
+                }
+            }
+        return result
+    }
+
+    /**
+     * Durchschnittliche Strecke einer Tankfüllung: Mittel der letzten [last] Strecken von Volltankung zu
+     * Volltankung in der Einheit der jüngsten Tankung. Null, solange es keine solche Strecke gibt.
+     */
+    fun averageFillDistance(entries: List<LedgerEntry>, last: Int = 5): Int? {
+        val fuel = entries.filter { it.kind == EntryKind.FUEL }
+        val unit = fuel.maxWithOrNull(odometerOrder)?.unit ?: return null
+        val distances = mutableListOf<Int>()
+        walk(fuel.filter { it.unit == unit }) { _, _, d, _ -> distances += d }
+        val recent = distances.takeLast(last)
+        return if (recent.isEmpty()) null else (recent.sum().toDouble() / recent.size).roundToInt()
+    }
+
     private fun intervals(entries: List<LedgerEntry>): List<Pair<Double, Int>> {
         val list = mutableListOf<Pair<Double, Int>>()
-        walk(entries) { _, q, d -> list += q to d }
+        walk(entries) { _, q, d, _ -> list += q to d }
         return list
     }
 
-    private inline fun walk(entries: List<LedgerEntry>, onInterval: (LedgerEntry, Double, Int) -> Unit) {
+    /**
+     * Geht die Intervalle zwischen zwei Volltankungen durch: Menge, Strecke und die höchste Anhänger-Stufe
+     * der Tankungen im Intervall (Teiltankungen und die abschließende Volltankung; die Stufe der Tankung am
+     * Intervallbeginn gilt für die Strecke davor).
+     */
+    private inline fun walk(entries: List<LedgerEntry>, onInterval: (LedgerEntry, Double, Int, TrailerUse) -> Unit) {
         var anchor: Int? = null
         var accumulated = 0.0
+        var trailer = TrailerUse.NONE
         for (e in entries.filter { it.odometerKm != null && it.quantity != null }.sortedWith(odometerOrder)) {
             val odo = e.odometerKm!!
             if (e.missedPrevious) {
@@ -138,14 +220,17 @@ object Statistics {
             }
             if (anchor == null) {
                 if (e.fullTank) anchor = odo
+                trailer = TrailerUse.NONE
                 continue
             }
             accumulated += e.quantity!!
+            trailer = maxOf(trailer, e.trailer)
             if (e.fullTank) {
                 val d = odo - anchor
-                if (d > 0) onInterval(e, accumulated, d)
+                if (d > 0) onInterval(e, accumulated, d, trailer)
                 anchor = odo
                 accumulated = 0.0
+                trailer = TrailerUse.NONE
             }
         }
     }

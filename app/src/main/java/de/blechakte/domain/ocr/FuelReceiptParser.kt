@@ -26,15 +26,32 @@ data class FuelReceipt(
     val isEmpty: Boolean get() = copy(unsure = emptySet()) == FuelReceipt()
 
     fun fields(): List<OcrField> = listOfNotNull(
-        station?.let { OcrField("Tankstelle", it, "station" !in unsure) },
-        address?.let { OcrField("Adresse", it, "address" !in unsure) },
-        date?.let { OcrField("Datum", Formats.date(it), "date" !in unsure) },
-        fuelLabel?.let { OcrField("Sorte", it) },
-        quantity?.let { OcrField("Menge", "${Formats.decimal(it, 2)} ${(unit ?: EnergyUnit.LITER).label}", "quantity" !in unsure) },
-        unitPriceMilli?.let { OcrField("Preis", "${Formats.milliPlain(it)} €/${(unit ?: EnergyUnit.LITER).label}", "unitPriceMilli" !in unsure) },
-        totalCents?.let { OcrField("Gesamt", Formats.euro(it), "totalCents" !in unsure) },
-        payment?.let { OcrField("Zahlart", if (fuelCard != null) "${it.label} $fuelCard" else it.label) },
-        odometerKm?.let { OcrField("km-Stand", Formats.km(it)) },
+        station?.let { OcrField("Tankstelle", it, "station" !in unsure, "station") },
+        address?.let { OcrField("Adresse", it, "address" !in unsure, "address") },
+        date?.let { OcrField("Datum", Formats.date(it), "date" !in unsure, "date") },
+        fuelLabel?.let { OcrField("Sorte", it, key = "fuelLabel") },
+        quantity?.let { OcrField("Menge", "${Formats.decimal(it, 2)} ${(unit ?: EnergyUnit.LITER).label}", "quantity" !in unsure, "quantity") },
+        unitPriceMilli?.let { OcrField("Preis", "${Formats.milliPlain(it)} €/${(unit ?: EnergyUnit.LITER).label}", "unitPriceMilli" !in unsure, "unitPriceMilli") },
+        totalCents?.let { OcrField("Gesamt", Formats.euro(it), "totalCents" !in unsure, "totalCents") },
+        payment?.let { OcrField("Zahlart", if (fuelCard != null) "${it.label} $fuelCard" else it.label, key = "payment") },
+        odometerKm?.let { OcrField("km-Stand", Formats.km(it), key = "odometerKm") },
+    )
+
+    /** Nur die angehakten Werte ([OcrField.key]); alle anderen gelten als nicht erkannt. */
+    fun only(keys: Set<String>): FuelReceipt = FuelReceipt(
+        station = station.takeIf { "station" in keys },
+        address = address.takeIf { "address" in keys },
+        date = date.takeIf { "date" in keys },
+        // Die Einheit gehört zu Menge und Preis: ohne beide wird sie nicht übernommen.
+        unit = unit.takeIf { "quantity" in keys || "unitPriceMilli" in keys },
+        fuelLabel = fuelLabel.takeIf { "fuelLabel" in keys },
+        quantity = quantity.takeIf { "quantity" in keys },
+        unitPriceMilli = unitPriceMilli.takeIf { "unitPriceMilli" in keys },
+        totalCents = totalCents.takeIf { "totalCents" in keys },
+        payment = payment.takeIf { "payment" in keys },
+        fuelCard = fuelCard.takeIf { "payment" in keys },
+        odometerKm = odometerKm.takeIf { "odometerKm" in keys },
+        unsure = unsure,
     )
 }
 

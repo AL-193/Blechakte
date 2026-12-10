@@ -34,21 +34,38 @@ data class Invoice(
     val isEmpty: Boolean get() = copy(unsure = emptySet()) == Invoice()
 
     fun fields(): List<OcrField> = listOfNotNull(
-        vendor?.let { OcrField("Anbieter", it, "vendor" !in unsure) },
-        invoiceNumber?.let { OcrField("Rechnungsnr.", it) },
-        date?.let { OcrField("Datum", Formats.date(it), "date" !in unsure) },
-        grossCents?.let { OcrField("Gesamt (brutto)", Formats.euro(it), "grossCents" !in unsure) },
-        vatCents?.let { OcrField("davon MwSt.", Formats.euro(it), "vatCents" !in unsure) },
-        odometerKm?.let { OcrField("km-Stand", Formats.km(it)) },
-        category?.let { OcrField("Kategorie", it.label, sure = false) },
-        execution?.let { OcrField("Ausführung", it.label, sure = false) },
+        vendor?.let { OcrField("Anbieter", it, "vendor" !in unsure, "vendor") },
+        invoiceNumber?.let { OcrField("Rechnungsnr.", it, key = "invoiceNumber") },
+        date?.let { OcrField("Datum", Formats.date(it), "date" !in unsure, "date") },
+        grossCents?.let { OcrField("Gesamt (brutto)", Formats.euro(it), "grossCents" !in unsure, "grossCents") },
+        vatCents?.let { OcrField("davon MwSt.", Formats.euro(it), "vatCents" !in unsure, "vatCents") },
+        odometerKm?.let { OcrField("km-Stand", Formats.km(it), key = "odometerKm") },
+        category?.let { OcrField("Kategorie", it.label, sure = false, key = "category") },
+        execution?.let { OcrField("Ausführung", it.label, sure = false, key = "execution") },
         items.takeIf { it.isNotEmpty() }?.let {
             OcrField(
                 "Positionen",
                 "${it.size} (${Formats.euro(it.sumOf { i -> i.totalCents })})" + if (itemsConvertedToGross) ", in brutto umgerechnet" else "",
                 "items" !in unsure,
+                "items",
             )
         },
+    )
+
+    /** Nur die angehakten Werte ([OcrField.key]); alle anderen gelten als nicht erkannt. */
+    fun only(keys: Set<String>): Invoice = Invoice(
+        vendor = vendor.takeIf { "vendor" in keys },
+        invoiceNumber = invoiceNumber.takeIf { "invoiceNumber" in keys },
+        date = date.takeIf { "date" in keys },
+        odometerKm = odometerKm.takeIf { "odometerKm" in keys },
+        netCents = netCents.takeIf { "grossCents" in keys },
+        vatCents = vatCents.takeIf { "vatCents" in keys },
+        grossCents = grossCents.takeIf { "grossCents" in keys },
+        items = if ("items" in keys) items else emptyList(),
+        itemsConvertedToGross = itemsConvertedToGross && "items" in keys,
+        category = category.takeIf { "category" in keys },
+        execution = execution.takeIf { "execution" in keys },
+        unsure = unsure,
     )
 }
 

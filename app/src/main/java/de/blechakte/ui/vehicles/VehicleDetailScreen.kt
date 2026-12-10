@@ -78,6 +78,7 @@ import de.blechakte.domain.EntryKind
 import de.blechakte.domain.Formats
 import de.blechakte.domain.LedgerEntry
 import de.blechakte.domain.Statistics
+import de.blechakte.domain.TrailerUse
 import de.blechakte.ui.VehicleDetailRoute
 import de.blechakte.ui.common.LabeledFab
 import de.blechakte.ui.common.appViewModel
@@ -92,6 +93,8 @@ data class VehicleDetailState(
     val vehicle: VehicleEntity?,
     val entries: List<LedgerEntry>,
     val consumptionByEntry: Map<String, Double>,
+    /** Gefahrene km seit der vorigen Tankung, je Tankung. */
+    val distanceByEntry: Map<String, Int> = emptyMap(),
     val reminders: List<ReminderEntity>,
     /** Höchster bekannter km-Stand, für Termine nach Laufleistung. */
     val currentKm: Int?,
@@ -140,6 +143,7 @@ class VehicleDetailViewModel(
             vehicle = vehicle,
             entries = entries.sortedWith(compareByDescending<LedgerEntry> { it.date }.thenByDescending { it.odometerKm ?: 0 }),
             consumptionByEntry = Statistics.consumptionByEntry(entries),
+            distanceByEntry = Statistics.distanceByEntry(entries),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
@@ -279,7 +283,7 @@ private fun EntryList(state: VehicleDetailState, onOpen: (LedgerEntry) -> Unit) 
                 }
             }
             items(entries, key = { it.id }) { entry ->
-                EntryRow(entry, state.consumptionByEntry[entry.id], onClick = { onOpen(entry) })
+                EntryRow(entry, state.consumptionByEntry[entry.id], onClick = { onOpen(entry) }, distanceKm = state.distanceByEntry[entry.id])
                 HorizontalDivider(Modifier.padding(start = 56.dp))
             }
         }
@@ -287,7 +291,7 @@ private fun EntryList(state: VehicleDetailState, onOpen: (LedgerEntry) -> Unit) 
 }
 
 @Composable
-fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehicleName: String? = null) {
+fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehicleName: String? = null, distanceKm: Int? = null) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -313,7 +317,7 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                subtitle(entry, consumption),
+                subtitle(entry, consumption, distanceKm),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -342,8 +346,11 @@ fun EntryRow(entry: LedgerEntry, consumption: Double?, onClick: () -> Unit, vehi
     }
 }
 
-private fun subtitle(e: LedgerEntry, consumption: Double?): String = when (e.kind) {
+private fun subtitle(e: LedgerEntry, consumption: Double?, distanceKm: Int?): String = when (e.kind) {
+    // Die Strecke seit der vorigen Tankung steht vorn: Sie zeigt, wie weit die letzte Füllung gereicht hat.
     EntryKind.FUEL -> listOfNotNull(
+        distanceKm?.let { "${Formats.km(it)} gefahren" },
+        if (e.trailer != TrailerUse.NONE) "${e.trailer.label} mit Anhänger" else null,
         e.quantity?.let { "${Formats.decimal(it, 2)} ${e.unit?.label.orEmpty()}" },
         e.unitPriceMilli?.let { "${Formats.milliPlain(it)} €/${e.unit?.label.orEmpty()}" },
         e.odometerKm?.let(Formats::km),

@@ -29,7 +29,7 @@ data class InsuranceDocument(
     /** Nur erkannte Werte, mit deutscher Beschriftung für die Vorschlagskarte. */
     fun fields(): List<OcrField> = buildList {
         fun put(label: String, key: String, value: String?) {
-            if (value != null) add(OcrField(label, value, key !in unsure))
+            if (value != null) add(OcrField(label, value, key !in unsure, key))
         }
         put("Versicherer", "insurer", insurer)
         put("Vertragsnummer", "contractNumber", contractNumber)
@@ -40,11 +40,27 @@ data class InsuranceDocument(
         put("SB Vollkasko", "deductibleFullCents", deductibleFullCents?.let { Formats.euro(it) })
         if (periodStart != null && periodEnd != null) {
             val sure = "periodStart" !in unsure && "periodEnd" !in unsure
-            add(OcrField("Zeitraum", Formats.period(periodStart, periodEnd), sure))
+            add(OcrField("Zeitraum", Formats.period(periodStart, periodEnd), sure, "period"))
         }
         put("Zahlweise", "interval", interval?.label)
         put("Beitrag", "premiumCents", premiumCents?.let { Formats.euro(it) })
     }
+
+    /** Nur die angehakten Werte ([OcrField.key]); alle anderen gelten als nicht erkannt. */
+    fun only(keys: Set<String>): InsuranceDocument = InsuranceDocument(
+        insurer = insurer.takeIf { "insurer" in keys },
+        contractNumber = contractNumber.takeIf { "contractNumber" in keys },
+        coverage = coverage.takeIf { "coverage" in keys },
+        sfLiability = sfLiability.takeIf { "sfLiability" in keys },
+        sfComprehensive = sfComprehensive.takeIf { "sfComprehensive" in keys },
+        deductiblePartialCents = deductiblePartialCents.takeIf { "deductiblePartialCents" in keys },
+        deductibleFullCents = deductibleFullCents.takeIf { "deductibleFullCents" in keys },
+        periodStart = periodStart.takeIf { "period" in keys },
+        periodEnd = periodEnd.takeIf { "period" in keys },
+        interval = interval.takeIf { "interval" in keys },
+        premiumCents = premiumCents.takeIf { "premiumCents" in keys },
+        unsure = unsure,
+    )
 }
 
 object InsuranceParser {

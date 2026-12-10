@@ -63,7 +63,7 @@ class TaxEditViewModel(
     private val baseline = FormBaseline<TaxForm> { it.copy(showErrors = false) }
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val notice = TaxNoticeParser.parse(rows)
-        attachments.suggestion = OcrSuggestion(notice.fields()) { apply(notice) }
+        attachments.suggestion = OcrSuggestion(notice.fields()) { keys -> apply(notice.only(keys)) }
     }
 
     init {

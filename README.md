@@ -78,7 +78,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 | Sprache / UI | Kotlin 2.2, Jetpack Compose, Material 3 (dynamische Farben ab Android 12) |
 | Build | Gradle 8.14, Android Gradle Plugin 8.13, compileSdk 36 |
 | Architektur | UI → ViewModel → Repository → Room/Dateien; Abhängigkeiten über einen schlanken `AppContainer` statt DI-Framework |
-| Lokale Daten | Room (SQLite, Schema-Version 3 mit Migrationen), Belege als Dateien im App-Speicher |
+| Lokale Daten | Room (SQLite, Schema-Version 4 mit Migrationen), Belege als Dateien im App-Speicher |
 | Hintergrund | WorkManager prüft zweimal täglich auf fällige Termine |
 | Tests | JUnit für Fachlogik, Robolectric + Compose-Test für den Durchklick-Test |
 | Texterkennung | ML Kit Text Recognition (Modell in der App) und Document Scanner, auf dem Gerät; PDFs werden gerendert und gelesen; eigene Regeln je Belegart |

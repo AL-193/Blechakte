@@ -29,11 +29,12 @@ class Converters {
         AccidentEntity::class,
         ReminderEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     // Version 2: Versicherung, Kfz-Steuer, Unfälle, Termine und cost_entry.accidentId.
     // Version 3: attachment.ocrAttempts (gescheiterte Leseversuche der Texterkennung).
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // Version 4: fuel_entry.trailer (Fahrt mit Anhänger) und vehicle.towsTrailer.
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @TypeConverters(Converters::class)
 abstract class BlechakteDatabase : RoomDatabase() {

@@ -24,13 +24,24 @@ data class TaxNotice(
     fun fields(): List<OcrField> = buildList {
         if (periodStart != null && periodEnd != null) {
             val sure = "periodStart" !in unsure && "periodEnd" !in unsure
-            add(OcrField("Zeitraum", Formats.period(periodStart, periodEnd), sure))
+            add(OcrField("Zeitraum", Formats.period(periodStart, periodEnd), sure, "period"))
         }
-        if (amountCents != null) add(OcrField("Betrag", Formats.euro(amountCents), "amountCents" !in unsure))
-        if (reference != null) add(OcrField("Kassenzeichen", reference, "reference" !in unsure))
-        if (noticeDate != null) add(OcrField("Datum des Bescheids", Formats.date(noticeDate), "noticeDate" !in unsure))
-        if (licensePlate != null) add(OcrField("Kennzeichen", licensePlate, "licensePlate" !in unsure))
+        if (amountCents != null) add(OcrField("Betrag", Formats.euro(amountCents), "amountCents" !in unsure, "amountCents"))
+        if (reference != null) add(OcrField("Kassenzeichen", reference, "reference" !in unsure, "reference"))
+        if (noticeDate != null) add(OcrField("Datum des Bescheids", Formats.date(noticeDate), "noticeDate" !in unsure, "noticeDate"))
+        if (licensePlate != null) add(OcrField("Kennzeichen", licensePlate, "licensePlate" !in unsure, "licensePlate"))
     }
+
+    /** Nur die angehakten Werte ([OcrField.key]); alle anderen gelten als nicht erkannt. */
+    fun only(keys: Set<String>): TaxNotice = TaxNotice(
+        periodStart = periodStart.takeIf { "period" in keys },
+        periodEnd = periodEnd.takeIf { "period" in keys },
+        amountCents = amountCents.takeIf { "amountCents" in keys },
+        noticeDate = noticeDate.takeIf { "noticeDate" in keys },
+        reference = reference.takeIf { "reference" in keys },
+        licensePlate = licensePlate.takeIf { "licensePlate" in keys },
+        unsure = unsure,
+    )
 }
 
 object TaxNoticeParser {

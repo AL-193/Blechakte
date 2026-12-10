@@ -30,6 +30,7 @@ data class LedgerEntry(
     val paymentMethod: PaymentMethod? = null,
     val fuelCard: String = "",
     val excludeFromCosts: Boolean = false,
+    val trailer: TrailerUse = TrailerUse.NONE,
     // Gemeinsam:
     val note: String = "",
     /** Rechnungspositionen (Kosten) als Text, für Suche und CSV. */

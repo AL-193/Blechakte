@@ -122,6 +122,7 @@ class AppFlowTest {
         type("Kennzeichen", "B-AB 123")
         type("Hersteller", "VW")
         type("Modell", "T6")
+        switch("Fährt mit Anhänger")
         screenshot("02_fahrzeug_formular")
         click("Speichern")
         waitFor("Noch keine Einträge", substring = true)
@@ -182,6 +183,8 @@ class AppFlowTest {
         rule.onNodeWithText("Gefahrene km").performClick()
         type("Gefahrene km seit letzter Tankung", "800")
         type("Menge", "48")
+        // Diese Strecke wurde überwiegend mit Anhänger gefahren (das Fahrzeug hat „Fährt mit Anhänger“).
+        click("überwiegend")
         choose("Zahlart", "Tankkarte")
         choose("Karte", "UTA")
         switch("Aus Kostenrechnung ausschließen")
@@ -215,8 +218,9 @@ class AppFlowTest {
         rule.onNodeWithContentDescription("Zurück").performClick()
         waitForTimeline()
 
-        // Verbrauch: 48 l auf 800 km = 6,0 l/100 km
+        // Verbrauch: 48 l auf 800 km = 6,0 l/100 km; die Strecke seit der vorigen Tankung steht vorn.
         rule.onNodeWithText("6,0 l/100 km", substring = true).assertExists()
+        rule.onNodeWithText("800 km gefahren · überwiegend mit Anhänger", substring = true).assertExists()
 
         // --- Meilenstein 2 ---
 
@@ -286,6 +290,7 @@ class AppFlowTest {
         waitFor("Verbrauch")
         rule.onAllNodesWithText("6,0 l/100 km").fetchSemanticsNodes().isNotEmpty().let { check(it) { "Verbrauch fehlt" } }
         check(rule.onAllNodesWithText("Versicherung & Steuer").fetchSemanticsNodes().isNotEmpty()) { "Gruppe Fixkosten fehlt" }
+        check(rule.onAllNodesWithText("Mit Anhänger").fetchSemanticsNodes().isNotEmpty()) { "Verbrauch mit Anhänger fehlt" }
         screenshot("07_statistik")
 
         // Suche
@@ -298,6 +303,8 @@ class AppFlowTest {
         rule.onNodeWithContentDescription("Zurück").performClick()
 
         waitFor("Bulli")
+        // Ø Strecke je Tankfüllung neben dem km-Stand
+        waitFor("Ø 800 km je Füllung", substring = true)
         screenshot("09_fahrzeugliste")
         rule.onNodeWithContentDescription("Export und Backup").performClick()
         waitFor("Backup erstellen")

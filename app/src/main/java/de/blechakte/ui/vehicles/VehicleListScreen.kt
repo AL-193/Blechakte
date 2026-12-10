@@ -43,6 +43,7 @@ import de.blechakte.domain.Formats
 import de.blechakte.domain.LedgerEntry
 import de.blechakte.domain.ReminderLogic
 import de.blechakte.domain.ReminderState
+import de.blechakte.domain.Statistics
 import de.blechakte.ui.reminders.color
 import de.blechakte.ui.reminders.state
 import de.blechakte.ui.common.appViewModel
@@ -56,6 +57,8 @@ data class VehicleSummary(
     val vehicle: VehicleEntity,
     val lastOdometerKm: Int?,
     val costsThisYearCents: Long,
+    /** Ø Strecke einer Tankfüllung (letzte fünf Volltank-Intervalle). */
+    val averageFillKm: Int? = null,
     /** Dringendster Termin, der bald fällig oder überfällig ist. */
     val dueReminder: String? = null,
     val dueReminderState: ReminderState = ReminderState.UPCOMING,
@@ -82,6 +85,7 @@ class VehicleListViewModel(repository: BlechakteRepository) : ViewModel() {
                 dueReminder = due?.let { "${it.title}: ${ReminderLogic.dueText(it.dueDate, it.dueOdometerKm, today, km)}" },
                 dueReminderState = due?.state(today, km) ?: ReminderState.UPCOMING,
                 lastOdometerKm = entries.mapNotNull { it.odometerKm }.maxOrNull(),
+                averageFillKm = Statistics.averageFillDistance(entries),
                 costsThisYearCents = entries.filter { it.date.year == year && it.countsAsCost(false) }
                     .sumOf(LedgerEntry::amountCents),
             )
@@ -144,6 +148,7 @@ private fun VehicleCard(summary: VehicleSummary, onClick: () -> Unit) {
                 Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val stats = listOfNotNull(
                     summary.lastOdometerKm?.let(Formats::km),
+                    summary.averageFillKm?.let { "Ø ${Formats.km(it)} je Füllung" },
                     "${Formats.euro(summary.costsThisYearCents)} in ${LocalDate.now().year}",
                 ).joinToString(" · ")
                 Text(stats, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
