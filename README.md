@@ -131,3 +131,7 @@ Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, 
 - [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import
 - [Tankerkönig](docs/TANKERKOENIG.md): Schlüssel anfordern und eintragen, Datenübertragung, Fehlermeldungen
 - [Release-Signatur](docs/SIGNATUR.md): Signaturschlüssel erzeugen, sichern und bei GitHub hinterlegen
+
+## Lizenz
+
+Blechakte steht unter der [MIT-Lizenz](LICENSE).
