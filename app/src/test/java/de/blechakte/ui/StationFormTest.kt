@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import java.time.LocalDate
 
 /**
@@ -51,6 +52,17 @@ class StationFormTest {
 
     private fun waitFor(text: String, substring: Boolean = false) {
         rule.waitUntil(5_000) { rule.onAllNodesWithText(text, substring = substring, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /**
+     * Wartet auf die Abfrage. Die Bedingung fragt keine Oberfläche ab, deshalb wird die Hauptschleife hier selbst
+     * abgearbeitet: Sonst bleibt die Suche liegen, wenn die Datenbank erst nach dem letzten Leerlauf antwortet.
+     */
+    private fun waitForCalls(prices: CountingPrices, expected: Int) {
+        rule.waitUntil(15_000) {
+            ShadowLooper.idleMainLooper()
+            prices.calls == expected
+        }
     }
 
     private fun shown(text: String) = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -106,14 +118,14 @@ class StationFormTest {
 
         // Von Hand angetippt wird gesucht.
         rule.onNode(hasText("Tankstelle und Preis suchen") and hasClickAction()).performScrollTo().performClick()
-        rule.waitUntil(15_000) { prices.calls == 1 }
+        waitForCalls(prices, 1)
     }
 
     @Test
     fun `mit Schluessel und eingeschaltetem Schalter wird beim Oeffnen gesucht`() {
         app.container.settings.tankerkoenigApiKey = "12345678-1234-1234-1234-123456789abc"
         val prices = openFuelForm()
-        rule.waitUntil(15_000) { prices.calls == 1 }
+        waitForCalls(prices, 1)
     }
 
     @Test
