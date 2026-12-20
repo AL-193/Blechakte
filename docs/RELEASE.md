@@ -1,0 +1,36 @@
+# Release veröffentlichen
+
+Ein Release besteht aus einem annotierten Tag wie `v0.6.0-alpha` und einem GitHub-Release mit der APK. Es gibt zwei Wege.
+
+## Vorbereiten (beide Wege)
+
+1. In `app/build.gradle.kts` `versionCode` um 1 erhöhen und `versionName` setzen, zum Beispiel `0.6.0`. Der Tag muss dazu passen: `v0.6.0` oder `v0.6.0-alpha`. Tags mit Bindestrich werden Vorabversionen.
+2. Die Notizen in `docs/releases/<Tag>.md` schreiben: erste Zeile Titel („Alpha 0.6“), dann eine Leerzeile und die Notizen in Markdown.
+3. Beides über einen Pull Request nach `main` bringen.
+
+## Weg 1: lokal bauen (ohne GitHub Actions)
+
+Voraussetzungen: JDK 17 oder neuer, Android SDK (`ANDROID_HOME` oder `sdk.dir` in `local.properties`), die GitHub-CLI `gh` (angemeldet mit `gh auth login`) und als `git config user.email` die Noreply-Adresse von GitHub, weil sie öffentlich im Tag steht.
+
+```bash
+git switch main && git pull
+DRY_RUN=1 scripts/release-lokal.sh v0.6.0-alpha
+scripts/release-lokal.sh v0.6.0-alpha
+```
+
+Der Testlauf baut und prüft alles, legt aber weder Tag noch Release an. Der echte Lauf führt die Tests aus, baut die Debug-APK, legt den Tag an, pusht ihn und erstellt das Release. Liegt `keystore.properties` im Projektordner ([SIGNATUR.md](SIGNATUR.md)), baut er zusätzlich die signierte Release-APK.
+
+Das Skript bricht ab, wenn GitHub Actions eingeschaltet sind: Der Release-Workflow würde nach dem Tag-Push die hochgeladene APK durch seine eigene ersetzen.
+
+Die Debug-APK ist mit dem Debug-Schlüssel des eigenen Rechners signiert (`~/.android/debug.keystore`). Spätere lokale Builds vom selben Rechner lassen sich darüber installieren; über eine Version von GitHub Actions oder einem anderen Rechner nicht. Dann helfen Backup, Deinstallieren, Installieren und Wiederherstellen.
+
+## Weg 2: GitHub Actions
+
+Voraussetzung: Actions sind unter Settings → Actions → General erlaubt.
+
+```bash
+git tag -a v0.6.0-alpha --cleanup=verbatim -F docs/releases/v0.6.0-alpha.md
+git push origin v0.6.0-alpha
+```
+
+Der Workflow `.github/workflows/release.yml` prüft Tag und `versionName`, führt die Tests aus, baut die APK und legt das Release an. Tags einzeln pushen: Bei mehr als drei Tags in einem Push startet GitHub keinen Workflow.

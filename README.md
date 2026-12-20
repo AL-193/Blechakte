@@ -2,11 +2,11 @@
 
 Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Geld oder Papier kostet: Tankungen, Werkstatt- und Teilerechnungen, Versicherung, Kfz-Steuer, Unfälle und Termine, jeweils mit Belegfoto oder PDF. Daraus berechnet die App Verbrauch, Kosten je Kilometer und Kosten je Monat.
 
-**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Neu im nächsten Release: gelesene Belegwerte einzeln abhaken, Fahrten mit Anhänger je Tankung samt Mehrverbrauch in der Statistik, gefahrene km je Tankung in der Zeitleiste und Ø km je Tankfüllung auf der Startseite. Version 0.4 ist auf einem Galaxy S9 (Android 10) geprüft, die Texterkennung mit echten Handyfotos von Belegen, das Antwortformat von Tankerkönig gegen die echte Schnittstelle. Noch offen sind die Tankerkönig-Suche mit eigenem Schlüssel im Alltag und Tests auf neueren Android-Versionen. Als Nächstes folgt Version 1.0 (siehe [Weg zu 1.0](#weg-zu-10)), danach M5 (Server).
+**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Neu in Version 0.6: gelesene Belegwerte einzeln abhaken, Fahrten mit Anhänger je Tankung samt Mehrverbrauch in der Statistik, gefahrene km je Tankung in der Zeitleiste und Ø km je Tankfüllung auf der Startseite. Version 0.4 ist auf einem Galaxy S9 (Android 10) geprüft, die Texterkennung mit echten Handyfotos von Belegen, das Antwortformat von Tankerkönig gegen die echte Schnittstelle. Noch offen sind die Tankerkönig-Suche mit eigenem Schlüssel im Alltag und Tests auf neueren Android-Versionen. Als Nächstes folgt Version 1.0 (siehe [Weg zu 1.0](#weg-zu-10)), danach M5 (Server).
 
 ## App ausprobieren
 
-**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.5.1** (`v0.5.1-alpha`). Neue Releases entstehen automatisch aus einem Tag, siehe `.github/workflows/release.yml`.
+**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.6** (`v0.6.0-alpha`). Neue Releases entstehen aus einem Tag, per GitHub Actions oder lokal gebaut, siehe [Release veröffentlichen](docs/RELEASE.md).
 
 **Neuester Stand ohne Android Studio:** Bei jedem Push baut GitHub Actions eine Test-App.
 1. Im Repository auf **Actions** → neuesten Lauf von **Build** öffnen.
@@ -131,6 +131,7 @@ Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, 
 - [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import
 - [Tankerkönig](docs/TANKERKOENIG.md): Schlüssel anfordern und eintragen, Datenübertragung, Fehlermeldungen
 - [Release-Signatur](docs/SIGNATUR.md): Signaturschlüssel erzeugen, sichern und bei GitHub hinterlegen
+- [Release veröffentlichen](docs/RELEASE.md): Version anheben, Notizen schreiben, lokal oder per GitHub Actions bauen
 
 ## Lizenz
 
