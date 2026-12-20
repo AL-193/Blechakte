@@ -15,8 +15,11 @@ data class OcrElement(
     val page: Int = 0,
 )
 
-/** Ein aus dem Beleg gelesener Wert für die Vorschlagskarte im Formular. */
-data class OcrField(val label: String, val value: String, val sure: Boolean = true)
+/**
+ * Ein aus dem Beleg gelesener Wert für die Vorschlagskarte im Formular.
+ * [key] benennt den Wert für die Auswahl beim Übernehmen (siehe `only` der Belegarten).
+ */
+data class OcrField(val label: String, val value: String, val sure: Boolean = true, val key: String = label)
 
 object OcrLayout {
     /**

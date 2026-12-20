@@ -29,6 +29,9 @@ Der erste nutzbare Stand (MVP) umfasst Fahrzeuge, Tankungen, Kosten mit Belegfot
 | Laden (Strom, Plug-in): kWh, €/kWh, Ladeort | Soll | M1 |
 | Ladepreis je Ladepunkt merken und vorschlagen | Kann | M4 |
 | Widget „Schnell tanken“ | Kann | M4 |
+| Gelesene Belegwerte einzeln abhaken | Soll | 0.6 |
+| Fahrt mit Anhänger je Tankung, Verbrauch mit Anhänger | Kann | 0.6 |
+| Gefahrene km je Tankung, Ø km je Tankfüllung auf der Startseite | Soll | 0.6 |
 | Sync mit eigenem Server (Docker) | Kann | M5 |
 
 ## Architektur
@@ -63,8 +66,8 @@ Jeder Eintrag gehört zu genau einem Fahrzeug und kann beliebig viele Belege tra
 
 | Tabelle | Wichtige Felder |
 | --- | --- |
-| Vehicle | Spitzname, Kennzeichen, FIN, Hersteller, Modell, Baujahr, Erstzulassung, Kraftstoff (Benzin, Diesel, Strom, Plug-in-Hybrid, Hybrid), Tankvolumen l, Akku kWh, km-Stand bei Kauf, Kaufdatum, Kaufpreis €, Foto |
-| FuelEntry | Datum/Uhrzeit, km-Stand, Strecke km, Kraftstoffart, Menge (l oder kWh), Preis je Einheit €, Gesamt €, voll getankt ja/nein, Tankstelle (Name, Adresse, Koordinaten, Tankerkönig-ID), Zahlart (Bar, EC, Kreditkarte, Tankkarte), Tankkarte (z. B. UTA, DKV), aus Kostenrechnung ausschließen ja/nein, Notiz |
+| Vehicle | Spitzname, Kennzeichen, FIN, Hersteller, Modell, Baujahr, Erstzulassung, Kraftstoff (Benzin, Diesel, Strom, Plug-in-Hybrid, Hybrid), Tankvolumen l, Akku kWh, fährt mit Anhänger ja/nein, km-Stand bei Kauf, Kaufdatum, Kaufpreis €, Foto |
+| FuelEntry | Datum/Uhrzeit, km-Stand, Strecke km, Kraftstoffart, Menge (l oder kWh), Preis je Einheit €, Gesamt €, voll getankt ja/nein, Tankstelle (Name, Adresse, Koordinaten, Tankerkönig-ID), Zahlart (Bar, EC, Kreditkarte, Tankkarte), Tankkarte (z. B. UTA, DKV), aus Kostenrechnung ausschließen ja/nein, mit Anhänger (ohne, teilweise, überwiegend), Notiz |
 | CostEntry | Datum, km-Stand, Kategorie (Service, Reparatur, Teile, Reifen, Pflege, Parken, Maut, Zubehör, Sonstiges), Anbieter/Werkstatt, Ausführung (DIY oder Werkstatt), Gesamt €, MwSt., zugeordneter Unfall, Notiz |
 | CostLineItem | Artikel/Leistung, Teilenummer, Menge, Einzelpreis €, Summe € |
 | Insurance | Versicherer, Vertragsnummer, Deckung (Haftpflicht, Teilkasko, Vollkasko), SF-Klasse Haftpflicht, SF-Klasse Vollkasko, Selbstbeteiligung Teil-/Vollkasko €, Zeitraum von/bis, Zahlweise, Beitrag für den Zeitraum €, Notiz |
@@ -112,7 +115,7 @@ Ablauf:
 1. Aufnahme über den ML Kit Document Scanner (Kantenerkennung, Zuschnitt, Kontrast; ohne Google-Dienste ersatzweise die Kamera) oder Import eines Bilds/PDFs über den System-Dateiauswahldialog. Der Belegabschnitt steht in den Formularen oben.
 2. PDFs werden Seite für Seite mit `PdfRenderer` gerendert (höchstens 6 Seiten) und wie ein Bild gelesen, egal ob sie eine Textebene haben.
 3. Die erkannten Textstücke werden anhand ihrer Lage zu Belegzeilen zusammengesetzt (schiefe Fotos werden dabei zurückgedreht) und an den Parser der Belegart gegeben; die Belegart ergibt sich aus dem Formular.
-4. Der Parser liefert die Felder und merkt an, welche unsicher sind. Das Formular zeigt eine Karte „Aus dem Beleg gelesen“; übernommen wird erst auf Knopfdruck, unsichere Werte sind markiert und werden danach als „Bitte prüfen“ genannt.
+4. Der Parser liefert die Felder und merkt an, welche unsicher sind. Das Formular zeigt eine Karte „Aus dem Beleg gelesen“ mit einem Haken je Wert; zu Beginn sind alle angehakt, unsichere Werte sind rot markiert. Übernommen werden erst auf Knopfdruck und nur die angehakten Werte („5 von 7 übernehmen“); abgehakte Felder im Formular bleiben, wie sie waren. Danach nennt die Karte die übernommenen unsicheren Werte als „Bitte prüfen“. Zusammengehörige Angaben gehen nur gemeinsam (Zeitraum von/bis, Zahlart mit Tankkarte).
 5. Der gelesene Text bleibt am Beleg, ist in der Beleganzeige einsehbar und wird von der Suche durchsucht. Belege aus älteren Versionen liest die App einmalig im Hintergrund nach.
 6. Scheitert die Texterkennung (technischer Fehler, nicht „kein Text gefunden“), versucht die App es beim nächsten Start im Hintergrund noch einmal. Scheitert auch das, bekommt der Eintrag in der Zeitleiste und der Beleg im Formular ein Warnsymbol. In der Beleganzeige stehen dann „Erneut lesen“ und „Hinweis ausblenden“; ausblenden gilt dauerhaft für diesen Beleg. Gezählt wird in `attachment.ocrAttempts` (Datenbankversion 3).
 
@@ -148,6 +151,11 @@ Die Statistik zeigt pro Fahrzeug (oder alle Fahrzeuge zusammen) fünf Kennzahlen
 | Gesamtkosten €/km | alle Kosten im Zeitraum (inkl. anteiliger Versicherung/Steuer) ÷ gefahrene km |
 | Kosten je Monat | Summe je Kalendermonat, als gestapelte Balken nach Kostengruppe (Kraftstoff/Strom, Wartung & Reparatur, Versicherung & Steuer, Unfall, Sonstiges) |
 | Teuerster Monat | Monat mit der höchsten Summe unter dem aktiven Filter |
+| Verbrauch mit Anhänger | wie der Verbrauch, nur über die Intervalle mit Anhänger („teilweise“ und „überwiegend“ zusammen); dazu die Strecke und der Mehrverbrauch gegenüber den Intervallen ohne Anhänger. Erscheint nur, wenn im Zeitraum mit Anhänger gefahren wurde. |
+
+Die Anhänger-Stufe einer Tankung gilt für die Strecke seit der vorigen Tankung. Fasst der Verbrauch mehrere Tankungen zusammen (Teiltankungen bis zur nächsten Volltankung), zählt die höchste Stufe; so verfälscht eine Anhänger-Fahrt nie den Wert „ohne Anhänger“. Die Auswahl erscheint im Tankformular nur bei Fahrzeugen mit „Fährt mit Anhänger“ und steht bei neuen Tankungen immer auf „ohne“.
+
+Wie weit eine Füllung reicht, zeigt die Zeitleiste bei jeder Tankung („612 km gefahren“, gezählt ab der vorigen Tankung oder Ladung, ohne Angabe bei „Vorherige Tankung nicht erfasst“). Die Startseite zeigt neben dem km-Stand den Durchschnitt der letzten fünf Strecken von Volltankung zu Volltankung in der Einheit der jüngsten Tankung.
 
 Teiltankungen gehen in die Kosten ein, zählen beim Verbrauch aber erst mit der nächsten Volltankung. Fehlt eine Tankung (Lücke im km-Stand), wird das Intervall aus dem Verbrauch ausgeschlossen und markiert. Optional lässt sich der Wertverlust (Kaufpreis − geschätzter Restwert) in €/km einrechnen.
 
@@ -183,7 +191,7 @@ Weil der Server später kommt, ist seine Technik (Ktor oder FastAPI) noch offen;
 
 Kosten lassen sich als CSV für Excel exportieren, Belege als ZIP-Archiv. Beide Exporte übernehmen den aktiven Filter (Fahrzeug, Zeitraum, Kategorie) und werden über den System-Speicherdialog abgelegt, ohne Speicherberechtigung.
 
-- **CSV für Excel:** Semikolon als Trenner, Dezimalkomma, Datum als TT.MM.JJJJ, UTF-8 mit BOM, damit deutsches Excel Umlaute und Beträge per Doppelklick richtig öffnet. Eine Zeile je Eintrag mit Datum, Fahrzeug, Kennzeichen, Art (Tankung, Kosten, Versicherung, Steuer, Unfall), Kategorie, Anbieter/Tankstelle, km-Stand, Menge, Einheit, Preis je Einheit, Betrag €, Zahlart, Tankkarte, ausgeschlossen ja/nein, DIY/Werkstatt, Notiz, Beleg-Dateinamen. Rechnungspositionen kommen optional in eine zweite Datei.
+- **CSV für Excel:** Semikolon als Trenner, Dezimalkomma, Datum als TT.MM.JJJJ, UTF-8 mit BOM, damit deutsches Excel Umlaute und Beträge per Doppelklick richtig öffnet. Eine Zeile je Eintrag mit Datum, Fahrzeug, Kennzeichen, Art (Tankung, Kosten, Versicherung, Steuer, Unfall), Kategorie, Anbieter/Tankstelle, km-Stand, Menge, Einheit, Preis je Einheit, Betrag €, Zahlart, Tankkarte, ausgeschlossen ja/nein, DIY/Werkstatt, Notiz, Beleg-Dateinamen, Zeitraum bis, Anhänger. Rechnungspositionen kommen optional in eine zweite Datei.
 - **Belege als ZIP:** Ordner je Fahrzeug und Jahr, sprechende Dateinamen (z. B. `2026-11-10_Tankung_Aral_64,50EUR.jpg`) und dieselbe CSV als `index.csv`, damit jeder Beleg seinem Eintrag zugeordnet werden kann.
 - **Backup:** getrennt davon die vollständige Sicherung (Datenbank + Belege), die nur Blechakte selbst wieder einlesen kann.
 

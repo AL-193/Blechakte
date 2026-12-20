@@ -1,5 +1,8 @@
 package de.blechakte.ui.stats
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -104,7 +107,19 @@ fun StatsTab(entries: List<LedgerEntry>, vehicle: VehicleEntity?) {
             maxItemsInEachRow = 2,
         ) {
             result.consumptionPer100Km.forEach { (unit, value) ->
-                Kpi("Verbrauch", "${Formats.decimal(value, 1)} ${unit.consumptionLabel}")
+                val trailer = result.trailerConsumption[unit]
+                Kpi(
+                    "Verbrauch", "${Formats.decimal(value, 1)} ${unit.consumptionLabel}",
+                    trailer?.withoutPer100Km?.let { "ohne Anhänger ${Formats.decimal(it, 1)}" },
+                )
+                if (trailer != null) {
+                    val extra = trailer.extraPer100Km
+                    Kpi(
+                        "Mit Anhänger", "${Formats.decimal(trailer.withPer100Km, 1)} ${unit.consumptionLabel}",
+                        detail = Formats.km(trailer.withKm),
+                        emphasis = extra?.let { (if (it >= 0) "+" else "−") + "${Formats.decimal(kotlin.math.abs(it), 1)} ${unit.consumptionLabel}" },
+                    )
+                }
             }
             if (result.consumptionPer100Km.isEmpty() && CostGroup.FUEL in groups) {
                 Kpi("Verbrauch", "–", "braucht zwei Volltankungen")
@@ -140,12 +155,31 @@ fun StatsTab(entries: List<LedgerEntry>, vehicle: VehicleEntity?) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.FlowRowScope.Kpi(label: String, value: String, detail: String? = null) {
+private fun androidx.compose.foundation.layout.FlowRowScope.Kpi(
+    label: String,
+    value: String,
+    detail: String? = null,
+    /** Hervorgehobener Teil vor [detail], z. B. der Mehrverbrauch mit Anhänger. */
+    emphasis: String? = null,
+) {
     Card(Modifier.weight(1f)) {
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleMedium)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (detail != null || emphasis != null) {
+                val error = MaterialTheme.colorScheme.error
+                Text(
+                    buildAnnotatedString {
+                        if (emphasis != null) {
+                            withStyle(SpanStyle(color = error)) { append(emphasis) }
+                            if (detail != null) append(" · ")
+                        }
+                        if (detail != null) append(detail)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

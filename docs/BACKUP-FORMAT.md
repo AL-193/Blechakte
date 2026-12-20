@@ -2,7 +2,7 @@
 
 Das Backup der App ist eine feste, versionierte Schnittstelle. Die App liest es bei der Wiederherstellung, der selbst gehostete Server (M5) muss es ebenfalls importieren können: So lässt sich jederzeit von „nur lokal“ auf „mit Server“ umsteigen, ohne Daten zu verlieren.
 
-Stand: Format 1, Datenbankversion 3 (seit App-Version 0.5.0; 0.2 bis 0.4 schrieben Datenbankversion 2, Version 0.1 Datenbankversion 1). Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
+Stand: Format 1, Datenbankversion 4 (seit App-Version 0.6.0; 0.5 schrieb Datenbankversion 3, 0.2 bis 0.4 Datenbankversion 2, Version 0.1 Datenbankversion 1). Umgesetzt in `app/src/main/java/de/blechakte/data/export/ExportService.kt` und `app/src/main/java/de/blechakte/domain/BackupCrypto.kt`.
 
 ## Datei
 
@@ -28,7 +28,7 @@ Weitere Einträge werden beim Import ignoriert. Einträge unter `attachments/` d
 ```json
 {
   "format": 1,
-  "databaseVersion": 3,
+  "databaseVersion": 4,
   "createdAt": "2026-11-11T20:58:12.345Z",
   "appVersion": "0.2.0"
 }
@@ -50,6 +50,7 @@ SQLite, erzeugt von Room. Die Room-interne Tabelle `room_master_table` wird beim
 | 1 | 0.1 | `vehicle`, `fuel_entry`, `cost_entry`, `cost_line_item`, `attachment` |
 | 2 | 0.2 | zusätzlich `insurance`, `vehicle_tax`, `accident`, `reminder`; neue Spalte `cost_entry.accidentId` (UUID des zugeordneten Unfalls oder NULL) |
 | 3 | 0.5 | neue Spalte `attachment.ocrAttempts` (INTEGER, Standard 0): gescheiterte Leseversuche der Texterkennung |
+| 4 | 0.6 | neue Spalten `fuel_entry.trailer` (TEXT, Standard `NONE`; `NONE`, `PARTLY` oder `MOSTLY`: Strecke seit der vorigen Tankung ohne, teilweise oder überwiegend mit Anhänger) und `vehicle.towsTrailer` (INTEGER 0/1, Standard 0: Tankformular fragt nach dem Anhänger) |
 
 Hinweise zu Version 2:
 

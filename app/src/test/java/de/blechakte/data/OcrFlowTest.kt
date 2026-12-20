@@ -41,6 +41,39 @@ class OcrFlowTest {
     }
 
     @Test
+    fun `nur angehakte Werte werden uebernommen`() = runBlocking {
+        val receipt = FuelReceiptParser.parse(rows)
+        var appliedKeys: Set<String>? = null
+        lateinit var draft: AttachmentDraft
+        draft = AttachmentDraft(app.container.attachmentStore, this, recognizer) { }
+        draft.suggestion = OcrSuggestion(receipt.fields()) { keys -> appliedKeys = keys }
+        val suggestion = draft.suggestion!!
+        // Zu Beginn ist alles angehakt.
+        assertEquals(suggestion.fields.size, suggestion.selectedCount)
+
+        suggestion.toggle("quantity")
+        assertEquals(suggestion.fields.size - 1, suggestion.selectedCount)
+        draft.applySuggestion()
+        val keys = appliedKeys!!
+        assertFalse("quantity" in keys)
+        assertTrue("totalCents" in keys)
+        val taken = receipt.only(keys)
+        assertNull(taken.quantity)
+        assertEquals(7449L, taken.totalCents)
+        assertEquals(receipt.unitPriceMilli, taken.unitPriceMilli)
+        assertEquals("Aral", taken.station)
+        assertFalse("Menge" in draft.suggestion!!.unsureLabels)
+
+        // Ohne Haken übernimmt der Knopf nichts.
+        appliedKeys = null
+        draft.suggestion = OcrSuggestion(receipt.fields()) { k -> appliedKeys = k }
+        draft.suggestion!!.fields.forEach { draft.suggestion!!.toggle(it.key) }
+        draft.applySuggestion()
+        assertNull(appliedKeys)
+        assertFalse(draft.suggestion!!.applied)
+    }
+
+    @Test
     fun `Beleg wird gelesen vorgeschlagen gespeichert und gefunden`() = runBlocking {
         val vehicle = VehicleEntity(nickname = "Bulli", fuelType = FuelType.PETROL)
         repository.saveVehicle(vehicle)

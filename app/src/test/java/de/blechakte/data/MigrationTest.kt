@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import de.blechakte.BlechakteApp
 import de.blechakte.data.db.BlechakteDatabase
+import de.blechakte.domain.TrailerUse
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,11 +85,14 @@ class MigrationTest {
     }
 
     private suspend fun assertV1DataPresent(db: BlechakteDatabase) {
-        assertEquals(3, db.openHelper.readableDatabase.version)
+        assertEquals(4, db.openHelper.readableDatabase.version)
         assertEquals(listOf("Bulli"), db.vehicles().observeAll().first().map { it.nickname })
         val fuel = db.fuel().observeAll().first().single()
         assertEquals("UTA", fuel.fuelCard)
         assertTrue(fuel.excludeFromCosts)
+        // Seit Datenbankversion 4: ältere Tankungen gelten als „ohne Anhänger“.
+        assertEquals(TrailerUse.NONE, fuel.trailer)
+        assertFalse(db.vehicles().observeAll().first().single().towsTrailer)
         val cost = db.costs().observeAll().first().single()
         assertEquals(20_000L, cost.totalCents)
         assertNull(cost.accidentId)
@@ -119,7 +124,7 @@ class MigrationTest {
             })
         }
         val db = app.container.database
-        assertEquals(3, db.openHelper.readableDatabase.version)
+        assertEquals(4, db.openHelper.readableDatabase.version)
         val byId = db.attachments().all().associateBy { it.id }
         assertEquals("Aral Diesel 60,00 EUR", byId.getValue("a2").ocrText)
         assertEquals(0, byId.getValue("a2").ocrAttempts)
@@ -128,6 +133,19 @@ class MigrationTest {
         assertEquals(0, byId.getValue("a1").ocrAttempts)
         assertTrue(app.container.repository.attachmentsWithoutOcrText().any { it.id == "a1" })
         assertTrue(app.container.repository.ledger.first().none { it.ocrFailed })
+    }
+
+    @Test
+    fun `Update von Datenbankversion 3 setzt Anhaenger auf ohne`() = runBlocking {
+        createDatabase(app.getDatabasePath(BlechakteDatabase.FILE_NAME), version = 3)
+        val db = app.container.database
+        assertEquals(4, db.openHelper.readableDatabase.version)
+        assertEquals(TrailerUse.NONE, db.fuel().observeAll().first().single().trailer)
+        assertFalse(db.vehicles().observeAll().first().single().towsTrailer)
+        // Eine neue Stufe wird gespeichert und kommt in der Zeitleiste an.
+        val fuel = db.fuel().observeAll().first().single()
+        app.container.repository.saveFuel(fuel.copy(trailer = TrailerUse.MOSTLY), emptyList(), emptySet())
+        assertEquals(TrailerUse.MOSTLY, app.container.repository.ledger.first().single { it.id == "f1" }.trailer)
     }
 
     @Test

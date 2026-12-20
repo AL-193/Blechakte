@@ -6,7 +6,10 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.TextButton
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -65,9 +68,28 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 
-/** Vorschlag aus der Texterkennung: gelesene Werte und die Aktion, die sie ins Formular übernimmt. */
-class OcrSuggestion(val fields: List<OcrField>, val applied: Boolean = false, val apply: () -> Unit) {
-    val unsureLabels: List<String> get() = fields.filterNot { it.sure }.map { it.label }
+/**
+ * Vorschlag aus der Texterkennung: gelesene Werte und die Aktion, die sie ins Formular übernimmt.
+ * Jeder Wert lässt sich einzeln abhaken; [apply] bekommt die Schlüssel ([OcrField.key]) der angehakten Werte.
+ */
+class OcrSuggestion(
+    val fields: List<OcrField>,
+    val applied: Boolean = false,
+    selected: Set<String> = fields.map { it.key }.toSet(),
+    val apply: (Set<String>) -> Unit,
+) {
+    /** Angehakte Werte; zu Beginn alle. */
+    var selected by mutableStateOf(selected)
+        private set
+
+    fun toggle(key: String) {
+        selected = if (key in selected) selected - key else selected + key
+    }
+
+    val selectedCount: Int get() = fields.count { it.key in selected }
+
+    /** Unsichere Werte unter den angehakten: nur diese muss man nach dem Übernehmen prüfen. */
+    val unsureLabels: List<String> get() = fields.filter { !it.sure && it.key in selected }.map { it.label }
 }
 
 /**
@@ -134,8 +156,9 @@ class AttachmentDraft(
 
     fun applySuggestion() {
         val s = suggestion ?: return
-        s.apply()
-        suggestion = OcrSuggestion(s.fields, applied = true, apply = s.apply)
+        if (s.selectedCount == 0) return
+        s.apply(s.selected)
+        suggestion = OcrSuggestion(s.fields, applied = true, selected = s.selected, apply = s.apply)
     }
 
     private fun stage(block: suspend () -> AttachmentStore.Staged) {
@@ -304,14 +327,31 @@ fun OcrSuggestionCard(suggestion: OcrSuggestion, onApply: () -> Unit, onDismiss:
                 }
                 else -> {
                     Text("Aus dem Beleg gelesen", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Abhaken, was nicht übernommen werden soll.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     suggestion.fields.forEach { f ->
-                        Row {
+                        val checked = f.key in suggestion.selected
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = checked, role = Role.Checkbox, onValueChange = { suggestion.toggle(f.key) }),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // Die ganze Zeile ist der Schalter; die Checkbox selbst zeigt nur den Zustand.
+                            Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp, top = 6.dp, bottom = 6.dp))
                             Text(f.label, Modifier.weight(0.4f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 if (f.sure) f.value else "${f.value} (unsicher)",
                                 Modifier.weight(0.6f),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (f.sure) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                                color = when {
+                                    !f.sure -> MaterialTheme.colorScheme.error
+                                    checked -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                     }
@@ -319,8 +359,11 @@ fun OcrSuggestionCard(suggestion: OcrSuggestion, onApply: () -> Unit, onDismiss:
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 if (suggestion.fields.isNotEmpty() && !suggestion.applied) {
+                    val count = suggestion.selectedCount
                     TextButton(onClick = onDismiss) { Text("Verwerfen") }
-                    TextButton(onClick = onApply) { Text("Übernehmen") }
+                    TextButton(onClick = onApply, enabled = count > 0) {
+                        Text(if (count == suggestion.fields.size) "Übernehmen" else "$count von ${suggestion.fields.size} übernehmen")
+                    }
                 } else {
                     TextButton(onClick = onDismiss) { Text("OK") }
                 }

@@ -29,6 +29,16 @@ object FuelCards {
     }
 }
 
+/**
+ * Wie viel der Strecke seit der vorigen Tankung mit Anhänger gefahren wurde. Die Reihenfolge ist die
+ * Stärke: Fasst die Statistik mehrere Tankungen zu einer Strecke zusammen, gilt die höchste Stufe.
+ */
+enum class TrailerUse(val label: String) {
+    NONE("ohne"),
+    PARTLY("teilweise"),
+    MOSTLY("überwiegend"),
+}
+
 enum class PaymentMethod(val label: String) {
     CASH("Bar"),
     DEBIT_CARD("EC-Karte"),

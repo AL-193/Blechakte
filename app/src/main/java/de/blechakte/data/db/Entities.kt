@@ -16,6 +16,7 @@ import de.blechakte.domain.OwnerType
 import de.blechakte.domain.PaymentInterval
 import de.blechakte.domain.PaymentMethod
 import de.blechakte.domain.ReminderType
+import de.blechakte.domain.TrailerUse
 import java.time.LocalDate
 import java.util.UUID
 
@@ -46,6 +47,9 @@ data class VehicleEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
+    /** Seit Datenbankversion 4: Das Fahrzeug zieht manchmal einen Anhänger; das Tankformular fragt dann danach. */
+    @ColumnInfo(defaultValue = "0")
+    val towsTrailer: Boolean = false,
 )
 
 @Entity(
@@ -74,6 +78,9 @@ data class FuelEntryEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
     val deletedAt: Long? = null,
+    /** Seit Datenbankversion 4: Anteil der Strecke seit der vorigen Tankung, der mit Anhänger gefahren wurde. */
+    @ColumnInfo(defaultValue = "NONE")
+    val trailer: TrailerUse = TrailerUse.NONE,
 )
 
 @Entity(

@@ -59,6 +59,7 @@ import de.blechakte.domain.EnergyUnit
 import de.blechakte.domain.Formats
 import de.blechakte.domain.FuelCards
 import de.blechakte.domain.PaymentMethod
+import de.blechakte.domain.TrailerUse
 import de.blechakte.ui.FuelEditRoute
 import de.blechakte.ui.common.AddressLocator
 import de.blechakte.ui.common.ConfirmDialog
@@ -93,6 +94,8 @@ data class FuelForm(
     val totalManual: Boolean = false,
     val fullTank: Boolean = true,
     val missedPrevious: Boolean = false,
+    /** Mit Anhänger gefahren (Strecke seit der vorigen Tankung); neue Tankungen beginnen immer mit „ohne“. */
+    val trailer: TrailerUse = TrailerUse.NONE,
     val station: String = "",
     val address: String = "",
     val payment: PaymentMethod = PaymentMethod.DEBIT_CARD,
@@ -148,6 +151,12 @@ class FuelEditViewModel(
     var knownStations by mutableStateOf<List<ChargingPoint>>(emptyList())
         private set
 
+    /**
+     * Die Anhänger-Auswahl erscheint bei Fahrzeugen mit „Fährt mit Anhänger“. Eine früher erfasste Stufe
+     * bleibt sichtbar, auch wenn der Schalter am Fahrzeug inzwischen aus ist.
+     */
+    val showsTrailer: Boolean get() = vehicle?.towsTrailer == true || (original?.trailer ?: TrailerUse.NONE) != TrailerUse.NONE
+
     /** Die Tankerkönig-Suche ist nur mit eigenem Schlüssel verfügbar; ohne ihn wird nichts abgefragt. */
     val hasPriceKey: Boolean get() = settings.tankerkoenigApiKey.isNotBlank()
 
@@ -167,7 +176,7 @@ class FuelEditViewModel(
     }
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val receipt = FuelReceiptParser.parse(rows)
-        attachments.suggestion = OcrSuggestion(receipt.fields()) { apply(receipt) }
+        attachments.suggestion = OcrSuggestion(receipt.fields()) { keys -> apply(receipt.only(keys)) }
     }
 
     init {
@@ -193,6 +202,7 @@ class FuelEditViewModel(
                     totalManual = true,
                     fullTank = entry.fullTank,
                     missedPrevious = entry.missedPrevious,
+                    trailer = entry.trailer,
                     station = entry.stationName,
                     address = entry.stationAddress,
                     payment = entry.paymentMethod,
@@ -389,6 +399,7 @@ class FuelEditViewModel(
             totalCents = totalCents,
             fullTank = f.fullTank,
             missedPrevious = f.missedPrevious,
+            trailer = f.trailer,
             stationName = f.station.trim(),
             stationAddress = f.address.trim(),
             paymentMethod = f.payment,
@@ -496,6 +507,19 @@ fun FuelEditScreen(onBack: () -> Unit, onOpenAttachment: (String) -> Unit) {
                 "Vorherige Tankung nicht erfasst", f.missedPrevious, { vm.update { copy(missedPrevious = it) } },
                 supporting = "Der Abschnitt davor wird beim Verbrauch nicht gewertet",
             )
+            if (vm.showsTrailer) {
+                Text("Mit Anhänger gefahren", style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TrailerUse.entries.forEach { t ->
+                        FilterChip(selected = f.trailer == t, onClick = { vm.update { copy(trailer = t) } }, label = { Text(t.label) })
+                    }
+                }
+                Text(
+                    "Für die Strecke seit der letzten Tankung",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             SectionTitle(if (f.unit == EnergyUnit.KWH) "Ladepunkt" else "Tankstelle")
             if (f.unit == EnergyUnit.LITER && grades.isNotEmpty() && vm.hasPriceKey) {

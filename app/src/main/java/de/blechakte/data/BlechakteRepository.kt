@@ -393,6 +393,7 @@ private fun FuelEntryEntity.toLedger(attachments: List<String>) = LedgerEntry(
     paymentMethod = paymentMethod,
     fuelCard = fuelCard,
     excludeFromCosts = excludeFromCosts,
+    trailer = trailer,
     note = listOf(stationAddress, note).filter { it.isNotBlank() }.joinToString(" · "),
     attachmentNames = attachments,
 )

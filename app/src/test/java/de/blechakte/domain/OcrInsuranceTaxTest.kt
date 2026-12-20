@@ -10,6 +10,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OcrInsuranceTaxTest {
+
+    @Test
+    fun `Auswahl beim Uebernehmen gilt fuer alle Belegarten`() {
+        val start = LocalDate.of(2026, 1, 1)
+        val end = LocalDate.of(2026, 12, 31)
+        val insurance = de.blechakte.domain.ocr.InsuranceDocument(
+            insurer = "HUK", contractNumber = "123", periodStart = start, periodEnd = end, premiumCents = 50_000,
+        )
+        val tax = de.blechakte.domain.ocr.TaxNotice(periodStart = start, periodEnd = end, amountCents = 12_000, reference = "K-1")
+        val invoice = de.blechakte.domain.ocr.Invoice(
+            vendor = "ATU", grossCents = 20_000, vatCents = 3_193,
+            items = listOf(de.blechakte.domain.ocr.InvoiceItem("Ölwechsel", totalCents = 20_000)),
+        )
+        val fuel = de.blechakte.domain.ocr.FuelReceipt(station = "Aral", quantity = 40.0, unit = EnergyUnit.LITER, totalCents = 7_000)
+        // Jeder Wert der Karte hat einen eigenen Schlüssel; mit allen Haken bleibt alles erhalten.
+        listOf(insurance.fields(), tax.fields(), invoice.fields(), fuel.fields()).forEach { fields ->
+            assertEquals(fields.size, fields.map { it.key }.toSet().size)
+        }
+        assertEquals(insurance, insurance.only(insurance.fields().map { it.key }.toSet()))
+        assertEquals(tax, tax.only(tax.fields().map { it.key }.toSet()))
+        assertEquals(invoice, invoice.only(invoice.fields().map { it.key }.toSet()))
+        assertEquals(fuel, fuel.only(fuel.fields().map { it.key }.toSet()))
+
+        // Abgehakte Werte gelten als nicht erkannt; der Zeitraum geht nur als Ganzes.
+        val i = insurance.only(setOf("insurer", "premiumCents"))
+        assertEquals("HUK", i.insurer)
+        assertNull(i.contractNumber)
+        assertNull(i.periodStart)
+        assertNull(i.periodEnd)
+        assertEquals(12_000L, tax.only(setOf("amountCents")).amountCents)
+        assertNull(tax.only(setOf("amountCents")).periodStart)
+        assertTrue(invoice.only(setOf("vendor")).items.isEmpty())
+        assertNull(fuel.only(setOf("station")).unit)
+        assertEquals(EnergyUnit.LITER, fuel.only(setOf("quantity")).unit)
+    }
     private fun ins(vararg rows: String) = InsuranceParser.parse(rows.toList())
     private fun tax(vararg rows: String) = TaxNoticeParser.parse(rows.toList())
 

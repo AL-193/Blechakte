@@ -77,7 +77,7 @@ class InsuranceEditViewModel(
         private set
     val attachments: AttachmentDraft = AttachmentDraft(store, viewModelScope, recognizer) { rows ->
         val doc = InsuranceParser.parse(rows)
-        attachments.suggestion = OcrSuggestion(doc.fields()) { apply(doc) }
+        attachments.suggestion = OcrSuggestion(doc.fields()) { keys -> apply(doc.only(keys)) }
     }
 
     init {

@@ -18,11 +18,87 @@ class StatisticsTest {
         missed: Boolean = false,
         excluded: Boolean = false,
         unit: EnergyUnit = EnergyUnit.LITER,
+        trailer: TrailerUse = TrailerUse.NONE,
     ) = LedgerEntry(
         id = id, vehicleId = "v", kind = EntryKind.FUEL, date = LocalDate.parse(date), odometerKm = odo,
         title = "Tanke", amountCents = cents, quantity = liters, unit = unit, fullTank = full,
-        missedPrevious = missed, excludeFromCosts = excluded,
+        missedPrevious = missed, excludeFromCosts = excluded, trailer = trailer,
     )
+
+    @Test
+    fun `Verbrauch mit Anhaenger und Mehrverbrauch`() {
+        val entries = listOf(
+            fuel("a", "2026-01-01", 10_000, 40.0, 6_000),
+            fuel("b", "2026-01-15", 11_000, 70.0, 10_000),
+            fuel("c", "2026-02-01", 11_500, 50.0, 7_000, trailer = TrailerUse.MOSTLY),
+            fuel("d", "2026-02-10", 12_000, 40.0, 6_000, trailer = TrailerUse.PARTLY),
+        )
+        val r = Statistics.compute(entries, today = LocalDate.parse("2026-03-01"))
+        val t = r.trailerConsumption.getValue(EnergyUnit.LITER)
+        // Mit Anhänger: (50 + 40) l auf 1.000 km; ohne: 70 l auf 1.000 km.
+        assertEquals(9.0, t.withPer100Km, 1e-9)
+        assertEquals(1_000, t.withKm)
+        assertEquals(7.0, t.withoutPer100Km!!, 1e-9)
+        assertEquals(2.0, t.extraPer100Km!!, 1e-9)
+        // Der Gesamtverbrauch bleibt über alle Strecken.
+        assertEquals(8.0, r.consumptionPer100Km.getValue(EnergyUnit.LITER), 1e-9)
+    }
+
+    @Test
+    fun `Teiltankung mit Anhaenger zaehlt fuer die ganze Strecke bis zur Volltankung`() {
+        val entries = listOf(
+            fuel("a", "2026-01-01", 10_000, 40.0, 6_000),
+            fuel("b", "2026-01-05", 10_300, 20.0, 3_000, full = false, trailer = TrailerUse.PARTLY),
+            fuel("c", "2026-01-10", 10_700, 22.0, 3_300),
+        )
+        val t = Statistics.trailerConsumption(entries)!!
+        assertEquals(700, t.withKm)
+        assertNull(t.withoutPer100Km)
+        assertNull(t.extraPer100Km)
+    }
+
+    @Test
+    fun `ohne Anhaenger-Fahrten gibt es keine Anhaenger-Auswertung`() {
+        val entries = listOf(
+            fuel("a", "2026-01-01", 10_000, 40.0, 6_000, trailer = TrailerUse.MOSTLY),
+            fuel("b", "2026-01-15", 10_800, 48.0, 7_200),
+        )
+        // Die Stufe der ersten Tankung gilt für die Strecke davor, die nicht gemessen ist.
+        assertNull(Statistics.trailerConsumption(entries))
+        assertEquals(emptyMap<EnergyUnit, TrailerConsumption>(), Statistics.compute(entries).trailerConsumption)
+    }
+
+    @Test
+    fun `gefahrene km seit der vorigen Tankung je Eintrag`() {
+        val entries = listOf(
+            fuel("a", "2026-01-01", 10_000, 40.0, 6_000),
+            fuel("b", "2026-01-05", 10_300, 20.0, 3_000, full = false),
+            fuel("c", "2026-01-10", 10_900, 30.0, 4_500, missed = true),
+            fuel("d", "2026-01-20", 11_512, 45.0, 7_000),
+            cost("k", "2026-01-12", 10_000, CostCategory.SERVICE, odo = 11_000),
+        )
+        assertEquals(mapOf("b" to 300, "d" to 612), Statistics.distanceByEntry(entries))
+    }
+
+    @Test
+    fun `Durchschnitt der letzten fuenf Tankfuellungen`() {
+        val distances = listOf(400, 500, 600, 600, 640, 660, 700)
+        var odo = 10_000
+        val entries = mutableListOf(fuel("s", "2026-01-01", odo, 40.0, 6_000))
+        distances.forEachIndexed { i, d ->
+            odo += d
+            entries += fuel("f$i", "2026-02-${(i + 1).toString().padStart(2, '0')}", odo, 40.0, 6_000)
+        }
+        // Teiltankungen zählen zur Strecke bis zur nächsten Volltankung.
+        assertEquals(640, Statistics.averageFillDistance(entries))
+        assertNull(Statistics.averageFillDistance(entries.take(1)))
+        val withPartial = listOf(
+            fuel("a", "2026-01-01", 10_000, 40.0, 6_000),
+            fuel("b", "2026-01-05", 10_300, 20.0, 3_000, full = false),
+            fuel("c", "2026-01-10", 10_900, 30.0, 4_500),
+        )
+        assertEquals(900, Statistics.averageFillDistance(withPartial))
+    }
 
     private fun cost(id: String, date: String, cents: Long, category: CostCategory, odo: Int? = null) = LedgerEntry(
         id = id, vehicleId = "v", kind = EntryKind.COST, date = LocalDate.parse(date), odometerKm = odo,

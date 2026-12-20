@@ -42,6 +42,7 @@ import de.blechakte.ui.common.Dropdown
 import de.blechakte.ui.common.FormBaseline
 import de.blechakte.ui.common.NumberInput
 import de.blechakte.ui.common.SectionTitle
+import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
 import de.blechakte.ui.common.rememberLeaveGuard
@@ -59,6 +60,7 @@ data class VehicleForm(
     val fuelType: FuelType = FuelType.PETROL,
     val tankCapacity: String = "",
     val batteryCapacity: String = "",
+    val towsTrailer: Boolean = false,
     val purchaseDate: LocalDate? = null,
     val purchaseOdometer: String = "",
     val purchasePrice: String = "",
@@ -94,6 +96,7 @@ class VehicleEditViewModel(private val repository: BlechakteRepository, handle: 
                         fuelType = v.fuelType,
                         tankCapacity = v.tankCapacityLiters?.let { Formats.decimal(it, 0) }.orEmpty(),
                         batteryCapacity = v.batteryCapacityKwh?.let { Formats.decimal(it, 1) }.orEmpty(),
+                        towsTrailer = v.towsTrailer,
                         purchaseDate = v.purchaseDate,
                         purchaseOdometer = v.purchaseOdometerKm?.toString().orEmpty(),
                         purchasePrice = v.purchasePriceCents?.let(Formats::centsPlain).orEmpty(),
@@ -129,6 +132,7 @@ class VehicleEditViewModel(private val repository: BlechakteRepository, handle: 
             fuelType = f.fuelType,
             tankCapacityLiters = if (usesFuel) Formats.parseDecimal(f.tankCapacity) else null,
             batteryCapacityKwh = if (usesPower) Formats.parseDecimal(f.batteryCapacity) else null,
+            towsTrailer = f.towsTrailer,
             purchaseDate = f.purchaseDate,
             purchaseOdometerKm = Formats.parseInt(f.purchaseOdometer),
             purchasePriceCents = Formats.parseCents(f.purchasePrice),
@@ -203,6 +207,10 @@ fun VehicleEditScreen(onBack: () -> Unit, onSaved: (String) -> Unit, onDeleted: 
                     NumberInput(f.batteryCapacity, { vm.update { copy(batteryCapacity = it) } }, "Akku", Modifier.weight(1f), suffix = "kWh")
                 }
             }
+            SwitchRow(
+                "Fährt mit Anhänger", f.towsTrailer, { vm.update { copy(towsTrailer = it) } },
+                supporting = "Zeigt beim Tanken die Auswahl „Mit Anhänger gefahren“",
+            )
 
             SectionTitle("Kauf (optional)")
             DateInput(f.purchaseDate, { vm.update { copy(purchaseDate = it) } }, "Kaufdatum", optional = true)
