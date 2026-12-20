@@ -47,6 +47,9 @@ import de.blechakte.domain.Statistics
 import de.blechakte.ui.reminders.color
 import de.blechakte.ui.reminders.state
 import de.blechakte.ui.common.appViewModel
+import de.blechakte.data.update.UpdateChecker
+import de.blechakte.domain.update.ReleaseInfo
+import de.blechakte.ui.update.UpdateCard
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -64,7 +67,13 @@ data class VehicleSummary(
     val dueReminderState: ReminderState = ReminderState.UPCOMING,
 )
 
-class VehicleListViewModel(repository: BlechakteRepository) : ViewModel() {
+class VehicleListViewModel(repository: BlechakteRepository, private val updates: UpdateChecker) : ViewModel() {
+    /** Neuere Version auf GitHub; null = keine Karte. */
+    val update: StateFlow<ReleaseInfo?> = updates.card
+    val installedVersion: String get() = updates.installedVersion
+
+    fun dismissUpdate() = updates.dismiss()
+
     val vehicles: StateFlow<List<VehicleSummary>?> = combine(
         repository.vehicles(),
         repository.ledger,
@@ -102,8 +111,9 @@ fun VehicleListScreen(
     onExport: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val vm = appViewModel { c, _ -> VehicleListViewModel(c.repository) }
+    val vm = appViewModel { c, _ -> VehicleListViewModel(c.repository, c.updateChecker) }
     val vehicles by vm.vehicles.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -121,13 +131,20 @@ fun VehicleListScreen(
         },
     ) { padding ->
         val list = vehicles
+        val updateCard: (@Composable (Modifier) -> Unit)? = update?.let { release ->
+            { modifier -> UpdateCard(release, vm.installedVersion, onDismiss = vm::dismissUpdate, modifier = modifier) }
+        }
         when {
             list == null -> Unit
-            list.isEmpty() -> EmptyState(Modifier.padding(padding))
+            list.isEmpty() -> Column(Modifier.padding(padding)) {
+                updateCard?.invoke(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                EmptyState(Modifier.weight(1f))
+            }
             else -> LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (updateCard != null) item(key = "update") { updateCard(Modifier) }
                 items(list, key = { it.vehicle.id }) { VehicleCard(it, onClick = { onOpen(it.vehicle.id) }) }
             }
         }

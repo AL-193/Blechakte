@@ -15,9 +15,12 @@ import de.blechakte.data.ocr.TextRecognizer
 import de.blechakte.data.reminders.ReminderNotifier
 import de.blechakte.data.reminders.ReminderWorker
 import de.blechakte.data.settings.AppSettings
+import de.blechakte.data.update.GitHubReleaseSource
+import de.blechakte.data.update.ReleaseSource
+import de.blechakte.data.update.UpdateChecker
 
 /** Hält die app-weiten Objekte. Bewusst ohne DI-Framework: wenige Abhängigkeiten, schneller Build. */
-class BlechakteApp : Application() {
+open class BlechakteApp : Application() {
     lateinit var container: AppContainer
         private set
 
@@ -51,4 +54,10 @@ class AppContainer(app: Application) {
 
     /** Tankstellensuche mit Preisen; in Tests durch eine Attrappe ersetzbar. */
     var fuelPriceService: FuelPriceService = TankerkoenigClient(settings)
+
+    /** Releases auf GitHub; in Tests durch eine Attrappe ersetzbar. */
+    var releaseSource: ReleaseSource = GitHubReleaseSource()
+
+    /** Testversion meldet auch Vorabversionen, die Release-Version nur stabile. */
+    val updateChecker = UpdateChecker(settings, { releaseSource }, BuildConfig.VERSION_NAME, includePreReleases = BuildConfig.DEBUG)
 }

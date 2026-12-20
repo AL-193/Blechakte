@@ -8,6 +8,8 @@ Ein Release besteht aus einem annotierten Tag wie `v0.6.0-alpha` und einem GitHu
 2. Die Notizen in `docs/releases/<Tag>.md` schreiben: erste Zeile Titel („Alpha 0.6“), dann eine Leerzeile und die Notizen in Markdown.
 3. Beides über einen Pull Request nach `main` bringen.
 
+Der Update-Hinweis der App liest die Releases auf GitHub: Er wertet nur veröffentlichte Releases (keine Entwürfe) aus, deren Tag eine Versionsnummer ist (`v1.2.3` oder `v1.2.3-alpha`), und nutzt den Release-Titel als Namen. Die Testversion meldet auch Vorabversionen, die Release-Version nur Releases ohne Bindestrich im Tag.
+
 ## Weg 1: lokal bauen (ohne GitHub Actions)
 
 Voraussetzungen: JDK 17 oder neuer, Android SDK (`ANDROID_HOME` oder `sdk.dir` in `local.properties`), die GitHub-CLI `gh` (angemeldet mit `gh auth login`) und als `git config user.email` die Noreply-Adresse von GitHub, weil sie öffentlich im Tag steht.
