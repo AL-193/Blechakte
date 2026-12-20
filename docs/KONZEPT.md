@@ -58,7 +58,7 @@ flowchart TD
     SYNC -.-> SRV
 ```
 
-Gestrichelt = kommt erst mit M5. Die Texterkennung läuft auf dem Gerät; Belegbilder und erkannter Text verlassen es nicht. Ins Netz gehen die Tankerkönig-Abfrage, später der Sync, sowie Daten, die Google-Bibliotheken selbst senden: ML Kit überträgt Nutzungs- und Leistungsdaten (Gerätemodell, App-Version, Laufzeiten, Bildformat, eine Kennung je Installation) an Google, ohne Abschaltmöglichkeit; Dokumentenscanner und Standort laufen über die Google Play-Dienste. Die vollständige Liste steht in der README unter „Was die App ins Netz schickt“.
+Gestrichelt = kommt erst mit M5. Die Texterkennung läuft auf dem Gerät; Belegbilder und erkannter Text verlassen es nicht. Ins Netz gehen die Tankerkönig-Abfrage, die Abfrage der GitHub-Releases für den Update-Hinweis (abschaltbar), später der Sync, sowie Daten, die Google-Bibliotheken selbst senden: ML Kit überträgt Nutzungs- und Leistungsdaten (Gerätemodell, App-Version, Laufzeiten, Bildformat, eine Kennung je Installation) an Google, ohne Abschaltmöglichkeit; Dokumentenscanner und Standort laufen über die Google Play-Dienste. Die vollständige Liste steht in der README unter „Was die App ins Netz schickt“.
 
 ## Datenmodell
 
@@ -95,6 +95,8 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 **Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
 
 **Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt im Abschnitt „Tankstellensuche (optional)“ den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Darunter schaltet „Beim Öffnen einer Tankung automatisch suchen“ die selbsttätige Suche ab. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
+
+**Update-Hinweis (ab 0.7):** Ohne App-Store erfährt man von neuen Versionen sonst nichts. Die App fragt deshalb höchstens einmal am Tag beim Start die öffentlichen Releases auf GitHub ab (`/repos/AL-193/Blechakte/releases`, ohne Anmeldung) und vergleicht die Tags nach Semantic Versioning mit der eigenen Version; `v0.7.0-alpha` gilt dabei als älter als `0.7.0`. Die Testversion meldet auch Vorabversionen, die Release-Version nur stabile. Ist eine neuere da, zeigt die Startseite eine Karte mit „Zur Release-Seite“ und „Ausblenden“; ausgeblendet bleibt sie bis zur nächsten Version. Die App lädt nichts selbst herunter. Unter „Über“ in den Einstellungen gibt es den Schalter „Auf neue Versionen hinweisen“ (Standard an) und den Knopf „Jetzt nach Updates suchen“. Fehler bleiben still; auch eine gescheiterte Abfrage zählt für die Tagesgrenze. Der Stand liegt in den App-Einstellungen, nicht in der Datenbank.
 
 Rahmenbedingungen der Tankerkönig-API (im November 2026 auf der Projektseite geprüft; das Antwortformat von `list.php` ist gegen die echte Schnittstelle abgeglichen und wird tolerant gelesen, Preise dürfen fehlen; Anleitung für Nutzer in [TANKERKOENIG.md](TANKERKOENIG.md)):
 
@@ -212,7 +214,7 @@ Alle offenen Fragen sind geklärt; Details und Begründungen in [ENTSCHEIDUNGEN.
 
 | Frage | Entscheidung |
 | --- | --- |
-| Code-Ablage | Privates Repository AL-193/Blechakte |
+| Code-Ablage | Öffentliches Repository AL-193/Blechakte unter MIT-Lizenz |
 | Mindest-Android-Version | Android 10 (API 29): nur noch Scoped Storage, Exporte ohne Speicherberechtigung, TLS 1.3 als Standard, weniger Sonderfälle im Code |
 | Länder | Vorerst nur Deutschland (Euro, deutsche Formate); Erweiterung später nicht ausgeschlossen |
 | Tankkarte | Schalter „Aus Kostenrechnung ausschließen“ je Tankung, Vorschlag je Karte gemerkt |

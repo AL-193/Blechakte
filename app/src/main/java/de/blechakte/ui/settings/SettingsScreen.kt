@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,15 +29,22 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import de.blechakte.BuildConfig
 import de.blechakte.data.fuelprice.FuelPriceService
 import de.blechakte.data.settings.AppSettings
+import de.blechakte.data.update.UpdateCheckResult
+import de.blechakte.data.update.UpdateChecker
 import de.blechakte.domain.fuelprice.StationLookup
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.launch
+
+/** Ergebniszeile unter „Jetzt nach Updates suchen“. */
+sealed interface UpdateStatus {
+    data object Checking : UpdateStatus
+    data class Done(val result: UpdateCheckResult) : UpdateStatus
+}
 
 /** Ergebniszeile unter dem Schlüsselfeld. */
 sealed interface KeyStatus {
@@ -49,7 +57,28 @@ sealed interface KeyStatus {
 class SettingsViewModel(
     private val settings: AppSettings,
     private val prices: FuelPriceService,
+    private val updates: UpdateChecker,
 ) : ViewModel() {
+    var updateCheck by mutableStateOf(updates.enabled)
+        private set
+
+    /** null = noch nicht geprüft; [UpdateStatus.Checking] während der Abfrage. */
+    var updateStatus: UpdateStatus? by mutableStateOf(null)
+        private set
+
+    val installedVersion: String get() = updates.installedVersion
+
+    fun onUpdateCheckChange(value: Boolean) {
+        updateCheck = value
+        updates.enabled = value
+    }
+
+    fun checkForUpdate() {
+        if (updateStatus == UpdateStatus.Checking) return
+        updateStatus = UpdateStatus.Checking
+        viewModelScope.launch { updateStatus = UpdateStatus.Done(updates.checkNow()) }
+    }
+
     var apiKey by mutableStateOf(settings.tankerkoenigApiKey)
         private set
     var status: KeyStatus? by mutableStateOf(null)
@@ -97,7 +126,7 @@ class SettingsViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, _ -> SettingsViewModel(c.settings, c.fuelPriceService) }
+    val vm = appViewModel { c, _ -> SettingsViewModel(c.settings, c.fuelPriceService, c.updateChecker) }
     val uriHandler = LocalUriHandler.current
     Scaffold(
         topBar = {
@@ -154,7 +183,31 @@ fun SettingsScreen(onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             SectionTitle("Über")
-            Text("Blechakte Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text("Blechakte Version ${vm.installedVersion}", style = MaterialTheme.typography.bodyMedium)
+            SwitchRow(
+                "Auf neue Versionen hinweisen",
+                vm.updateCheck,
+                vm::onUpdateCheckChange,
+                supporting = "Fragt höchstens einmal am Tag beim Start bei GitHub nach. GitHub sieht dabei deine IP-Adresse; " +
+                    "sonst wird nichts übertragen und nichts von selbst heruntergeladen.",
+            )
+            OutlinedButton(onClick = vm::checkForUpdate, enabled = vm.updateStatus != UpdateStatus.Checking) {
+                Text("Jetzt nach Updates suchen")
+            }
+            when (val s = vm.updateStatus) {
+                null -> Unit
+                UpdateStatus.Checking -> Text("Suche läuft …", style = MaterialTheme.typography.bodyMedium)
+                is UpdateStatus.Done -> when (val r = s.result) {
+                    UpdateCheckResult.UpToDate ->
+                        Text("Du hast die neueste Version.", style = MaterialTheme.typography.bodyMedium)
+                    is UpdateCheckResult.Available -> {
+                        Text("${r.release.title} ist verfügbar.", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { runCatching { uriHandler.openUri(r.release.url) } }) { Text("Zur Release-Seite") }
+                    }
+                    is UpdateCheckResult.Failed ->
+                        Text("Prüfung nicht möglich: ${r.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 }

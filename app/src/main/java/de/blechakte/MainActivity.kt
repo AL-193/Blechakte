@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
         }
         // Beim Öffnen prüfen, ob Termine fällig geworden sind (zusätzlich zur Hintergrundprüfung).
         lifecycleScope.launch { container.reminderNotifier.check() }
+        // Höchstens einmal am Tag bei GitHub nach einer neueren Version fragen (abschaltbar in den Einstellungen).
+        if (savedInstanceState == null) lifecycleScope.launch { container.updateChecker.checkIfDue() }
         setContent {
             BlechakteTheme {
                 val ocrFailed by repository.ocrFailedAttachmentIds.collectAsState(initial = emptySet())

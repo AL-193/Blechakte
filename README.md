@@ -2,11 +2,11 @@
 
 Digitale Fahrzeugakte für Android. Blechakte sammelt je Fahrzeug alles, was Geld oder Papier kostet: Tankungen, Werkstatt- und Teilerechnungen, Versicherung, Kfz-Steuer, Unfälle und Termine, jeweils mit Belegfoto oder PDF. Daraus berechnet die App Verbrauch, Kosten je Kilometer und Kosten je Monat.
 
-**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Neu in Version 0.6: gelesene Belegwerte einzeln abhaken, Fahrten mit Anhänger je Tankung samt Mehrverbrauch in der Statistik, gefahrene km je Tankung in der Zeitleiste und Ø km je Tankfüllung auf der Startseite. Version 0.4 ist auf einem Galaxy S9 (Android 10) geprüft, die Texterkennung mit echten Handyfotos von Belegen, das Antwortformat von Tankerkönig gegen die echte Schnittstelle. Noch offen sind die Tankerkönig-Suche mit eigenem Schlüssel im Alltag und Tests auf neueren Android-Versionen. Als Nächstes folgt Version 1.0 (siehe [Weg zu 1.0](#weg-zu-10)), danach M5 (Server).
+**Status:** Meilenstein 1 bis 4 sind umgesetzt: Fahrzeuge, Tankungen (auch Laden in kWh), Kosten mit Positionen, Versicherung, Kfz-Steuer, Unfälle mit zugeordneten Rechnungen und Erstattung, Termine mit Benachrichtigung, Belege mit Texterkennung (Werte aus Tankbeleg, Rechnung, Police und Steuerbescheid werden vorgeschlagen), Statistik, Suche auch im Belegtext, CSV-/ZIP-Export und Backup, dazu Tankstelle und aktueller Preis per Standort (Tankerkönig), Ladepreise je Ladepunkt und das Widget „Schnell tanken“. Neu in Version 0.6: gelesene Belegwerte einzeln abhaken, Fahrten mit Anhänger je Tankung samt Mehrverbrauch in der Statistik, gefahrene km je Tankung in der Zeitleiste und Ø km je Tankfüllung auf der Startseite. Neu in Version 0.7: ein Hinweis auf der Startseite, wenn auf GitHub eine neuere Version liegt. Version 0.4 ist auf einem Galaxy S9 (Android 10) geprüft, die Texterkennung mit echten Handyfotos von Belegen, das Antwortformat von Tankerkönig gegen die echte Schnittstelle. Noch offen sind die Tankerkönig-Suche mit eigenem Schlüssel im Alltag und Tests auf neueren Android-Versionen. Als Nächstes folgt Version 1.0 (siehe [Weg zu 1.0](#weg-zu-10)), danach M5 (Server).
 
 ## App ausprobieren
 
-**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.6** (`v0.6.0-alpha`). Neue Releases entstehen aus einem Tag, per GitHub Actions oder lokal gebaut, siehe [Release veröffentlichen](docs/RELEASE.md).
+**Fertige Version:** Unter **Releases** liegt je Version eine installierbare APK (`blechakte-v…-debug.apk`), zuletzt **Alpha 0.7** (`v0.7.0-alpha`). Ab Version 0.7 weist die App selbst auf neuere Versionen hin (abschaltbar unter **Zahnrad → Über**). Neue Releases entstehen aus einem Tag, per GitHub Actions oder lokal gebaut, siehe [Release veröffentlichen](docs/RELEASE.md).
 
 **Neuester Stand ohne Android Studio:** Bei jedem Push baut GitHub Actions eine Test-App.
 1. Im Repository auf **Actions** → neuesten Lauf von **Build** öffnen.
@@ -44,6 +44,7 @@ Blechakte hat kein eigenes Konto und keinen eigenen Server; alle Daten liegen au
 | Wohin | Was | Wann |
 | --- | --- | --- |
 | Tankerkönig | Standort (auf etwa 1 m gerundet), Suchradius, dein Schlüssel | Beim Suchen einer Tankstelle und beim Prüfen des Schlüssels |
+| GitHub | Nur die Abfrage der veröffentlichten Releases von Blechakte; GitHub sieht dabei die IP-Adresse und die Kennung „Blechakte-Android“. Keine Gerätekennung, keine App-Daten | Höchstens einmal am Tag beim Start und beim Knopf „Jetzt nach Updates suchen“. Abschaltbar unter **Zahnrad → Über → Auf neue Versionen hinweisen** |
 | Google (ML Kit) | Nutzungs- und Leistungsdaten der Texterkennung: Gerätemodell, Android-Version, App-Paket und -Version, Laufzeiten, Bildformat und -auflösung, eine Kennung je Installation | Von ML Kit selbst, gelegentlich im Hintergrund; laut Google verschlüsselt und ohne Weitergabe an Dritte. Belegbilder und erkannter Text verlassen das Gerät nicht. Ein Abschalten sieht Google nicht vor. |
 | Google (Play-Dienste) | Dokumentenscanner und Standortbestimmung laufen in den Google Play-Diensten; was diese senden, richtet sich nach den Google-Einstellungen des Geräts (z. B. Standortgenauigkeit) | Beim Scannen bzw. beim Ermitteln des Standorts |
 
@@ -67,7 +68,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 - **Belege bleiben erhalten:** Jedes Foto und jedes PDF hängt am Eintrag, ist nur in der App sichtbar und lässt sich als ZIP exportieren.
 - **Reichweite im Blick:** Jede Tankung zeigt, wie weit die vorige Füllung gereicht hat; die Startseite zeigt den Durchschnitt der letzten fünf Füllungen neben dem km-Stand. Fahrten mit Anhänger lassen sich je Tankung markieren (ohne, teilweise, überwiegend), die Statistik zeigt den Verbrauch mit Anhänger und den Mehrverbrauch.
 - **Ehrliche Kosten:** Versicherung und Kfz-Steuer werden in der Statistik anteilig auf die Monate verteilt; bei Unfällen zählt der Eigenanteil (Rechnungen minus Erstattung).
-- **Nichts verpassen:** Termine nach Datum oder km-Stand (HU, Service, Reifen, Kündigungsfrist der Versicherung) mit Benachrichtigung, auch wenn die App nicht offen ist.
+- **Nichts verpassen:** Termine nach Datum oder km-Stand (HU, Service, Reifen, Kündigungsfrist der Versicherung) mit Benachrichtigung, auch wenn die App nicht offen ist. Liegt auf GitHub eine neuere Version von Blechakte, zeigt die Startseite eine Karte mit Link zur Release-Seite.
 - **Excel-tauglich:** Kosten als CSV, das deutsches Excel per Doppelklick richtig öffnet.
 - **Wenig tippen:** Beleg scannen oder PDF wählen, die App liest die Werte auf dem Gerät und schlägt sie zum Übernehmen vor; jeder Wert lässt sich vorher einzeln abhaken. Dazu Gesamtbetrag aus Menge × Preis, km-Stand oder gefahrene km, Vorschläge für Werkstatt und Tankkarte. Tankstelle und Literpreis per Standort (Tankerkönig), beim Laden der zuletzt bezahlte Preis je Ladepunkt, und ein Widget „Schnell tanken“ auf dem Startbildschirm.
 
@@ -85,6 +86,7 @@ Automatisch aus dem Oberflächentest erzeugt (`AppFlowTest`):
 | Texterkennung | ML Kit Text Recognition (Modell in der App) und Document Scanner, auf dem Gerät; PDFs werden gerendert und gelesen; eigene Regeln je Belegart |
 | Kraftstoffpreise | Tankerkönig-API (eigener API-Key je Nutzer, in den App-Einstellungen), Abruf mit `HttpURLConnection` ohne zusätzliche Bibliothek, nur auf Knopfdruck, 5 Minuten zwischengespeichert |
 | Widget | klassisch mit `AppWidgetProvider` und `RemoteViews`, ohne zusätzliche Bibliothek |
+| Update-Hinweis | GitHub-Releases-API ohne Anmeldung, `HttpURLConnection`, höchstens einmal am Tag beim Start; Vergleich nach Semantic Versioning |
 | Server (M5) | offen: Ktor oder FastAPI, PostgreSQL, Docker Compose |
 
 ## Projektaufbau
@@ -94,7 +96,7 @@ app/src/main/java/de/blechakte/
 ├── domain/      Fachlogik ohne Android: Statistik, Monatsverteilung, Termin-Logik, Suche, CSV, Belegarchiv, Backup-Verschlüsselung, Tankstellenwahl,
 │                Beleg-Auswertung (domain/ocr: Tankbeleg, Rechnung, Police, Steuerbescheid)
 ├── data/        Room-Datenbank, Belegablage, Repository, Export/Backup, Standort, Termin-Benachrichtigungen, Texterkennung,
-│                Preisabruf (Tankerkönig), Einstellungen (API-Schlüssel)
+│                Preisabruf (Tankerkönig), Update-Prüfung (GitHub-Releases), Einstellungen (API-Schlüssel, Update-Hinweis)
 ├── ui/          Compose-Oberfläche: Fahrzeuge, Formulare, Belege, Termine, Statistik, Suche, Export, Einstellungen
 └── widget/      Startbildschirm-Widget „Schnell tanken“
 app/src/test/    Unit-Tests der Fachlogik und Oberflächentest
@@ -119,7 +121,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 - [ ] Test auf neueren Android-Versionen und mit weiteren Testern.
 - [ ] Tankerkönig-Suche mit eigenem Schlüssel im Alltag geprüft.
 - [x] Hinweis in der App, wenn die Texterkennung eines Belegs scheitert (Version 0.5).
-- [ ] Hinweis in der App, wenn auf GitHub eine neuere Version liegt. Kommt zusammen mit der Veröffentlichung des Repositorys, weil die App ein privates Repository ohne Zugangsschlüssel nicht abfragen kann.
+- [x] Hinweis in der App, wenn auf GitHub eine neuere Version liegt (Version 0.7).
 - [ ] Überarbeitete Dokumentation für ein öffentliches Repository: Was ist Blechakte, für wen, Screenshots, Installation, Mitmachen, Lizenz.
 
 Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, und das Backup-Format bleibt abwärtskompatibel.

@@ -2,10 +2,11 @@ package de.blechakte.data.settings
 
 import android.content.Context
 import de.blechakte.domain.fuelprice.FuelGrade
+import de.blechakte.domain.update.ReleaseInfo
 
 /**
  * Kleine Einstellungen auf SharedPreferences. Bewusst NICHT in der Room-Datenbank: Der Tankerkönig-Schlüssel
- * soll nicht in Datenbank-Exporten und Backups landen.
+ * soll nicht in Datenbank-Exporten und Backups landen, und der Stand der Update-Prüfung gehört zum Gerät.
  */
 class AppSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("einstellungen", Context.MODE_PRIVATE)
@@ -24,6 +25,45 @@ class AppSettings(context: Context) {
             prefs.edit().putBoolean(KEY_AUTO_SEARCH, value).apply()
         }
 
+    /** Höchstens einmal am Tag beim Start bei GitHub nach einer neueren Version fragen (Standard an). */
+    var updateCheckEnabled: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_CHECK, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply()
+        }
+
+    /** Zeitpunkt der letzten Abfrage bei GitHub (auch einer gescheiterten), 0 = noch nie. */
+    var updateLastCheckMillis: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST_CHECK, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_UPDATE_LAST_CHECK, value).apply()
+        }
+
+    /** Zuletzt gefundene neuere Version, damit die Karte auch ohne Netz und nach einem Neustart erscheint. */
+    var availableUpdate: ReleaseInfo?
+        get() {
+            val tag = prefs.getString(KEY_UPDATE_TAG, null) ?: return null
+            val url = prefs.getString(KEY_UPDATE_URL, null) ?: return null
+            return ReleaseInfo(tag, prefs.getString(KEY_UPDATE_TITLE, null) ?: tag, url, prefs.getBoolean(KEY_UPDATE_PRE, false))
+        }
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) {
+                    remove(KEY_UPDATE_TAG).remove(KEY_UPDATE_TITLE).remove(KEY_UPDATE_URL).remove(KEY_UPDATE_PRE)
+                } else {
+                    putString(KEY_UPDATE_TAG, value.tag).putString(KEY_UPDATE_TITLE, value.title)
+                    putString(KEY_UPDATE_URL, value.url).putBoolean(KEY_UPDATE_PRE, value.preRelease)
+                }
+            }.apply()
+        }
+
+    /** Tag der Version, deren Karte weggeklickt wurde; eine noch neuere Version erscheint wieder. */
+    var dismissedUpdateTag: String?
+        get() = prefs.getString(KEY_UPDATE_DISMISSED, null)
+        set(value) {
+            prefs.edit().putString(KEY_UPDATE_DISMISSED, value).apply()
+        }
+
     /** Zuletzt gewählte Sorte je Fahrzeug; unbekannte gespeicherte Werte ergeben null. */
     fun fuelGrade(vehicleId: String): FuelGrade? =
         prefs.getString(KEY_GRADE + vehicleId, null)?.let { name -> FuelGrade.entries.firstOrNull { it.name == name } }
@@ -36,6 +76,13 @@ class AppSettings(context: Context) {
         private const val KEY_API = "tankerkoenig_api_key"
         private const val KEY_GRADE = "kraftstoffsorte_"
         private const val KEY_AUTO_SEARCH = "tankstelle_automatisch_suchen"
+        private const val KEY_UPDATE_CHECK = "update_pruefen"
+        private const val KEY_UPDATE_LAST_CHECK = "update_letzte_pruefung"
+        private const val KEY_UPDATE_TAG = "update_tag"
+        private const val KEY_UPDATE_TITLE = "update_titel"
+        private const val KEY_UPDATE_URL = "update_url"
+        private const val KEY_UPDATE_PRE = "update_vorabversion"
+        private const val KEY_UPDATE_DISMISSED = "update_ausgeblendet"
         private val UUID_FORM = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
         /** Tankerkönig-Schlüssel haben UUID-Form (8-4-4-4-12 Hex-Zeichen). */
