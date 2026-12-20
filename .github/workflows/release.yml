@@ -4,6 +4,8 @@ name: Release
 # Titel und Beschreibung kommen aus dem annotierten Tag (erste Zeile = Titel, Rest = Notizen):
 #   git tag -a v0.1.0-alpha --cleanup=verbatim -F notizen.txt
 #   git push origin v0.1.0-alpha
+# Tags einzeln pushen: Bei mehr als drei Tags in einem Push startet GitHub keinen Workflow.
+# Läuft gar nichts an, unter Settings → Actions → General prüfen, ob Actions erlaubt sind.
 # Tags mit Bindestrich (alpha, beta, rc) werden als Vorabversion markiert.
 #
 # Signierte Release-APK (de.blechakte): nur, wenn die Secrets aus docs/SIGNATUR.md eingerichtet sind.
