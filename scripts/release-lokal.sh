@@ -22,7 +22,8 @@ warn()    { printf '    \033[33mHINWEIS\033[0m  %s\n' "$*"; }
 fehler()  { printf '    \033[31mFEHLER\033[0m  %s\n' "$*" >&2; exit 1; }
 nur_test_weiter() { if [ "$DRY_RUN" = 1 ]; then warn "$* (Testlauf: weiter)"; else fehler "$*"; fi; }
 
-cd "$(git rev-parse --show-toplevel)"
+TOP=$(git rev-parse --show-toplevel 2>/dev/null) || fehler "Kein Git-Klon. Das Skript im Ordner eines Klons von Blechakte starten: git clone https://github.com/AL-193/Blechakte.git && cd Blechakte && scripts/release-lokal.sh $TAG"
+cd "$TOP"
 NOTES_SRC="docs/releases/$TAG.md"
 
 schritt "Voraussetzungen"
