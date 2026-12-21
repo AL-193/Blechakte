@@ -114,7 +114,11 @@ if [ "$SIGN" = 1 ]; then
   else
     nur_test_weiter "Fingerabdruck $FINGERPRINT passt nicht zu $FINGERPRINT_FILE (${EXPECTED:-fehlt})"
   fi
-  FILES=("$OUT/blechakte-$TAG.apk" "${FILES[@]}")
+  # Damit rechnet retrace die Zeilennummern in Fehlerberichten dieser Version zurück.
+  MAPPING=app/build/outputs/mapping/release/mapping.txt
+  [ -s "$MAPPING" ] || fehler "Zuordnungsdatei $MAPPING fehlt"
+  gzip -9nc "$MAPPING" > "$OUT/blechakte-$TAG-mapping.txt.gz"
+  FILES=("$OUT/blechakte-$TAG.apk" "${FILES[@]}" "$OUT/blechakte-$TAG-mapping.txt.gz")
 fi
 ok "Gebaut: $(for f in "${FILES[@]}"; do basename "$f"; done | paste -sd ' ')"
 
@@ -129,7 +133,7 @@ TITLE=$(head -1 "$NOTES_SRC")
     echo
     echo "Signaturzertifikat (SHA-256): \`$FINGERPRINT\`"
     echo
-    echo "\`blechakte-$TAG-debug.apk\` ist die Testversion (\`de.blechakte.debug\`). Sie ist eine eigene App; Daten wechseln über Backup und Wiederherstellung."
+    echo "\`blechakte-$TAG-debug.apk\` ist die Testversion (\`de.blechakte.debug\`). Sie ist eine eigene App; Daten wechseln über Backup und Wiederherstellung. \`blechakte-$TAG-mapping.txt.gz\` wird nicht installiert; sie dient nur zum Auswerten von Fehlerberichten."
   else
     echo "\`blechakte-$TAG-debug.apk\` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben). Benötigt Android 10 oder neuer; die Google Play-Dienste werden für den Dokumentenscanner empfohlen."
     echo

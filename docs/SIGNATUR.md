@@ -114,7 +114,7 @@ Gradle baut damit eine unsignierte Release-APK. Erst `apksigner` signiert sie un
    DRY_RUN=1 scripts/release-lokal.sh v0.8.0-beta
    ```
 
-   Die fertigen APKs liegen danach in `app/build/testlauf/`. Es müssen zwei sein: `blechakte-<Tag>.apk` (Release) und `blechakte-<Tag>-debug.apk`.
+   Die fertigen APKs liegen danach in `app/build/testlauf/`. Es müssen zwei sein: `blechakte-<Tag>.apk` (Release) und `blechakte-<Tag>-debug.apk`, dazu die Zuordnungsdatei `blechakte-<Tag>-mapping.txt.gz` für Fehlerberichte.
 3. Die Release-APK auf einem Handy installieren und einmal durchklicken. Sie installiert sich **neben** der Debug-App, weil sie eine andere App-ID hat.
 4. Den echten Lauf ohne `DRY_RUN=1` starten. Er baut und signiert neu, vergleicht den Fingerabdruck und legt erst danach Tag und Release an.
 5. Auf der Release-Seite prüfen, ob unter „Installation“ der richtige Fingerabdruck steht.

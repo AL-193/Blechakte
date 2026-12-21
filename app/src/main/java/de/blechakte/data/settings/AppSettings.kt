@@ -64,6 +64,27 @@ class AppSettings(context: Context) {
             prefs.edit().putString(KEY_UPDATE_DISMISSED, value).apply()
         }
 
+    /** An ein Backup erinnern, wenn Änderungen lange ungesichert sind (Standard an). */
+    var backupReminderEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BACKUP_REMINDER, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BACKUP_REMINDER, value).apply()
+        }
+
+    /** Stand des letzten geschriebenen oder eingespielten Backups; 0 = keins bekannt (gemerkt wird er seit Version 0.9). */
+    val lastBackupMillis: Long get() = prefs.getLong(KEY_BACKUP_LAST, 0L)
+
+    var backupSnoozedUntilMillis: Long
+        get() = prefs.getLong(KEY_BACKUP_SNOOZED, 0L)
+        set(value) {
+            prefs.edit().putLong(KEY_BACKUP_SNOOZED, value).apply()
+        }
+
+    /** Sofort geschrieben (commit), weil die App nach einer Wiederherstellung gleich neu startet. */
+    fun storeBackupTime(millis: Long) {
+        prefs.edit().putLong(KEY_BACKUP_LAST, millis).remove(KEY_BACKUP_SNOOZED).commit()
+    }
+
     /** Zuletzt gewählte Sorte je Fahrzeug; unbekannte gespeicherte Werte ergeben null. */
     fun fuelGrade(vehicleId: String): FuelGrade? =
         prefs.getString(KEY_GRADE + vehicleId, null)?.let { name -> FuelGrade.entries.firstOrNull { it.name == name } }
@@ -83,6 +104,9 @@ class AppSettings(context: Context) {
         private const val KEY_UPDATE_URL = "update_url"
         private const val KEY_UPDATE_PRE = "update_vorabversion"
         private const val KEY_UPDATE_DISMISSED = "update_ausgeblendet"
+        private const val KEY_BACKUP_REMINDER = "backup_erinnern"
+        private const val KEY_BACKUP_LAST = "backup_letztes"
+        private const val KEY_BACKUP_SNOOZED = "backup_spaeter_bis"
         private val UUID_FORM = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
         /** Tankerkönig-Schlüssel haben UUID-Form (8-4-4-4-12 Hex-Zeichen). */

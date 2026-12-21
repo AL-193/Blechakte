@@ -29,6 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -38,12 +41,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import de.blechakte.ui.common.LabeledFab
 import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.backup.BackupReminder
 import de.blechakte.data.db.VehicleEntity
+import de.blechakte.data.diagnostics.CrashReports
 import de.blechakte.domain.Formats
 import de.blechakte.domain.LedgerEntry
 import de.blechakte.domain.ReminderLogic
 import de.blechakte.domain.ReminderState
 import de.blechakte.domain.Statistics
+import de.blechakte.domain.backup.BackupNotice
+import de.blechakte.ui.backup.BackupCard
+import de.blechakte.ui.diagnostics.CrashCard
+import de.blechakte.ui.diagnostics.ErrorReportDialog
 import de.blechakte.ui.reminders.color
 import de.blechakte.ui.reminders.state
 import de.blechakte.ui.common.appViewModel
@@ -67,7 +76,21 @@ data class VehicleSummary(
     val dueReminderState: ReminderState = ReminderState.UPCOMING,
 )
 
-class VehicleListViewModel(repository: BlechakteRepository, private val updates: UpdateChecker) : ViewModel() {
+class VehicleListViewModel(
+    repository: BlechakteRepository,
+    private val updates: UpdateChecker,
+    private val backups: BackupReminder,
+    private val crashes: CrashReports,
+) : ViewModel() {
+    /** Nach einem Absturz einmal auf den Fehlerbericht hinweisen. */
+    val crashPending: StateFlow<Boolean> = crashes.pending
+    fun crashReport(): String = crashes.text()
+    fun crashSeen() = crashes.markSeen()
+
+    /** Lange ungesicherte Änderungen; null = keine Karte. */
+    val backupNotice: StateFlow<BackupNotice?> = backups.notice.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    fun backupLater() = backups.snooze()
+
     /** Neuere Version auf GitHub; null = keine Karte. */
     val update: StateFlow<ReleaseInfo?> = updates.card
     val installedVersion: String get() = updates.installedVersion
@@ -111,9 +134,12 @@ fun VehicleListScreen(
     onExport: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val vm = appViewModel { c, _ -> VehicleListViewModel(c.repository, c.updateChecker) }
+    val vm = appViewModel { c, _ -> VehicleListViewModel(c.repository, c.updateChecker, c.backupReminder, c.crashReports) }
     val vehicles by vm.vehicles.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
+    val backupNotice by vm.backupNotice.collectAsStateWithLifecycle()
+    val crashPending by vm.crashPending.collectAsStateWithLifecycle()
+    var shownReport by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -131,23 +157,36 @@ fun VehicleListScreen(
         },
     ) { padding ->
         val list = vehicles
-        val updateCard: (@Composable (Modifier) -> Unit)? = update?.let { release ->
-            { modifier -> UpdateCard(release, vm.installedVersion, onDismiss = vm::dismissUpdate, modifier = modifier) }
+        // Höchstens eine Karte, damit die Fahrzeuge sichtbar bleiben; die nächste folgt, wenn sie weggeklickt ist.
+        val release = update
+        val backup = backupNotice
+        val noticeCard: (@Composable (Modifier) -> Unit)? = when {
+            crashPending -> { modifier -> CrashCard(onShow = { shownReport = vm.crashReport() }, onDismiss = vm::crashSeen, modifier = modifier) }
+            backup != null -> { modifier -> BackupCard(backup, onBackup = onExport, onLater = vm::backupLater, modifier = modifier) }
+            release != null -> { modifier -> UpdateCard(release, vm.installedVersion, onDismiss = vm::dismissUpdate, modifier = modifier) }
+            else -> null
         }
         when {
             list == null -> Unit
             list.isEmpty() -> Column(Modifier.padding(padding)) {
-                updateCard?.invoke(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                noticeCard?.invoke(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                 EmptyState(Modifier.weight(1f))
             }
             else -> LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (updateCard != null) item(key = "update") { updateCard(Modifier) }
+                if (noticeCard != null) item(key = "hinweis") { noticeCard(Modifier) }
                 items(list, key = { it.vehicle.id }) { VehicleCard(it, onClick = { onOpen(it.vehicle.id) }) }
             }
         }
+    }
+
+    shownReport?.let { report ->
+        ErrorReportDialog(report, onClose = {
+            shownReport = null
+            vm.crashSeen()
+        })
     }
 }
 

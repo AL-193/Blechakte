@@ -282,3 +282,25 @@ interface ReminderDao {
     @Query("UPDATE reminder SET deletedAt = :now, updatedAt = :now WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
     suspend fun softDeleteForVehicle(vehicleId: String, now: Long)
 }
+
+/** Was seit einem Zeitpunkt geändert wurde; Grundlage der Backup-Erinnerung. */
+@Dao
+interface BackupStateDao {
+    /**
+     * Älteste Änderung nach [since]; null ohne Änderung oder ohne Fahrzeug. Neue Einträge zählen ab dem Anlegen, auch wenn
+     * sie später bearbeitet wurden. Bei Belegen zählt nur das Anlegen, weil die Texterkennung `updatedAt` von selbst ändert.
+     */
+    @Query(
+        "SELECT MIN(t) FROM (" +
+            "SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM vehicle WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM fuel_entry WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM cost_entry WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM insurance WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM vehicle_tax WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM accident WHERE updatedAt > :since " +
+            "UNION ALL SELECT CASE WHEN createdAt > :since THEN createdAt ELSE updatedAt END AS t FROM reminder WHERE updatedAt > :since " +
+            "UNION ALL SELECT createdAt AS t FROM attachment WHERE createdAt > :since" +
+            ") WHERE EXISTS (SELECT 1 FROM vehicle WHERE deletedAt IS NULL)",
+    )
+    fun oldestChangeAfter(since: Long): Flow<Long?>
+}

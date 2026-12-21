@@ -3,7 +3,9 @@ package de.blechakte
 import android.app.Application
 import android.util.Log
 import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.backup.BackupReminder
 import de.blechakte.data.db.BlechakteDatabase
+import de.blechakte.data.diagnostics.CrashReports
 import de.blechakte.data.export.ExportService
 import de.blechakte.data.files.AttachmentStore
 import de.blechakte.data.fuelprice.FuelPriceService
@@ -26,7 +28,9 @@ open class BlechakteApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        // Zuerst, damit auch ein Fehler beim Öffnen der Datenbank festgehalten wird.
+        val crashReports = CrashReports(this).apply { install() }
+        container = AppContainer(this, crashReports)
         // Fällige Termine auch ohne geöffnete App melden. Scheitert die Einrichtung (z. B. in Tests ohne
         // WorkManager), startet die App trotzdem; geprüft wird dann nur beim Öffnen.
         try {
@@ -38,7 +42,11 @@ open class BlechakteApp : Application() {
     }
 }
 
-class AppContainer(app: Application) {
+class AppContainer(
+    app: Application,
+    /** Letzter Absturz; in Tests ersetzbar, um den nächsten Start nachzustellen. */
+    var crashReports: CrashReports,
+) {
     val database: BlechakteDatabase = BlechakteDatabase.open(app)
     val attachmentStore = AttachmentStore(app)
     val repository = BlechakteRepository(database, attachmentStore)
@@ -51,6 +59,9 @@ class AppContainer(app: Application) {
     var textRecognizer: TextRecognizer = MlKitTextRecognizer(app)
 
     val settings = AppSettings(app)
+
+    /** Erinnert an ein Backup, wenn Änderungen lange ungesichert sind. */
+    val backupReminder = BackupReminder(settings, database.backupState())
 
     /** Tankstellensuche mit Preisen; in Tests durch eine Attrappe ersetzbar. */
     var fuelPriceService: FuelPriceService = TankerkoenigClient(settings)

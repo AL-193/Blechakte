@@ -57,15 +57,19 @@ class ExportService(
             output(uri).use { ReceiptArchive.write(it, entries, receipts, vehicles) }
         }
 
-    /** Vollständige Sicherung (Datenbank + Belege), optional mit Passwort verschlüsselt. */
-    suspend fun writeBackup(uri: Uri, password: CharArray?) = withContext(Dispatchers.IO) {
+    /**
+     * Vollständige Sicherung (Datenbank + Belege), optional mit Passwort verschlüsselt.
+     * @return Stand des Backups; vor dem Kopieren genommen, damit gleichzeitige Änderungen als ungesichert gelten
+     */
+    suspend fun writeBackup(uri: Uri, password: CharArray?): Instant = withContext(Dispatchers.IO) {
+        val createdAt = Instant.now()
         // Alle Änderungen aus dem WAL in die Datenbankdatei schreiben, damit die Kopie vollständig ist.
         database.query(SimpleSQLiteQuery("PRAGMA wal_checkpoint(TRUNCATE)")).use { it.moveToFirst() }
         val dbFile = context.getDatabasePath(BlechakteDatabase.FILE_NAME)
         val manifest = BackupManifest(
             format = FORMAT,
             databaseVersion = database.openHelper.readableDatabase.version,
-            createdAt = Instant.now().toString(),
+            createdAt = createdAt.toString(),
             appVersion = BuildConfig.VERSION_NAME,
         )
         val raw = output(uri)
@@ -83,6 +87,7 @@ class ExportService(
                 zip.closeEntry()
             }
         }
+        createdAt
     }
 
     /** Entfernt eine vom Speicherdialog angelegte, aber nicht beschriebene Datei (soweit der Anbieter das erlaubt). */
@@ -99,8 +104,9 @@ class ExportService(
      * Ersetzt alle Daten durch das Backup. Danach ist die Datenbank geschlossen und die App muss neu
      * starten ([restartApp]). Vor dem Ersetzen wird das Backup vollständig entpackt und geprüft:
      * ist es beschädigt oder passt das Passwort nicht, bleiben die bisherigen Daten unverändert.
+     * @return Stand des Backups aus dem Manifest; null, wenn er dort unlesbar ist
      */
-    suspend fun restore(uri: Uri, password: CharArray?) = withContext(Dispatchers.IO) {
+    suspend fun restore(uri: Uri, password: CharArray?): Instant? = withContext(Dispatchers.IO) {
         val workDir = File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         try {
             val newDb = File(workDir, BlechakteDatabase.FILE_NAME)
@@ -154,6 +160,7 @@ class ExportService(
                 val target = File(store.directory, f.name)
                 if (!f.renameTo(target)) f.copyTo(target, overwrite = true)
             }
+            runCatching { Instant.parse(m.createdAt) }.getOrNull()
         } finally {
             workDir.deleteRecursively()
         }

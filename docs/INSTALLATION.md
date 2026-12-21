@@ -2,14 +2,15 @@
 
 ## Welche Datei?
 
-Auf der Seite [Releases](https://github.com/AL-193/Blechakte/releases) liegen ab Version 0.8 zwei APKs:
+Auf der Seite [Releases](https://github.com/AL-193/Blechakte/releases) liegen ab Version 0.8 diese Dateien:
 
 | Datei | App | Für wen |
 |---|---|---|
 | `blechakte-v….apk` | Blechakte (`de.blechakte`) | **für alle** |
 | `blechakte-v…-debug.apk` | Testversion (`de.blechakte.debug`) | für die Fehlersuche und für alle, die noch nicht umgezogen sind |
+| `blechakte-v…-mapping.txt.gz` | keine | ab 0.9, nur zum Auswerten von Fehlerberichten |
 
-Beide sind getrennte Apps mit getrennten Daten und lassen sich nebeneinander installieren.
+Die beiden APKs sind getrennte Apps mit getrennten Daten und lassen sich nebeneinander installieren.
 
 ## Installieren
 

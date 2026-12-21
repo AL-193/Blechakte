@@ -4,12 +4,9 @@ Schön, dass du helfen willst. Blechakte ist ein kleines Projekt in der Freizeit
 
 ## Fehler melden
 
-Als [Issue](https://github.com/AL-193/Blechakte/issues), am besten mit:
+Als [Issue](https://github.com/AL-193/Blechakte/issues/new/choose), das Formular fragt alles Nötige ab. In der App gibt es dafür **Zahnrad → Fehler melden → Kopieren**: Der Bericht enthält App-Version, Handy, Android-Version und den letzten Absturz, keine Fahrzeugdaten.
 
-- Version der App (**Zahnrad → Über**) und ob es die Testversion ist
-- Handy und Android-Version
-- was du getan hast, was du erwartet hast und was passiert ist
-- Screenshot, wenn er hilft
+Du möchtest einfach mittesten? Hier steht, was es auszuprobieren gibt: [Blechakte testen](docs/TESTEN.md).
 
 **Issues sind öffentlich.** Bitte keine echten Belege, Kennzeichen, Policen, Backups oder API-Schlüssel hochladen und Screenshots vorher schwärzen. Wird ein Beleg falsch gelesen, reicht der betroffene Text mit erfundenen Namen und Nummern.
 

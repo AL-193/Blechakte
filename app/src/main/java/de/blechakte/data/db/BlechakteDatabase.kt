@@ -46,6 +46,7 @@ abstract class BlechakteDatabase : RoomDatabase() {
     abstract fun taxes(): VehicleTaxDao
     abstract fun accidents(): AccidentDao
     abstract fun reminders(): ReminderDao
+    abstract fun backupState(): BackupStateDao
 
     companion object {
         const val FILE_NAME = "blechakte.db"

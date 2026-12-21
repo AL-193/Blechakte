@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -34,15 +35,20 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.blechakte.data.backup.BackupReminder
+import de.blechakte.data.diagnostics.CrashReports
 import de.blechakte.data.fuelprice.FuelPriceService
 import de.blechakte.data.settings.AppSettings
 import de.blechakte.data.update.UpdateCheckResult
 import de.blechakte.data.update.UpdateChecker
+import de.blechakte.domain.backup.BackupReminderLogic
 import de.blechakte.domain.fuelprice.StationLookup
+import de.blechakte.ui.backup.lastBackupText
 import de.blechakte.ui.common.SectionTitle
 import de.blechakte.ui.common.SwitchRow
 import de.blechakte.ui.common.TextInput
 import de.blechakte.ui.common.appViewModel
+import de.blechakte.ui.diagnostics.ErrorReportDialog
 import kotlinx.coroutines.launch
 
 /** Ergebniszeile unter „Jetzt nach Updates suchen“. */
@@ -63,6 +69,8 @@ class SettingsViewModel(
     private val settings: AppSettings,
     private val prices: FuelPriceService,
     private val updates: UpdateChecker,
+    private val backups: BackupReminder,
+    private val crashes: CrashReports,
 ) : ViewModel() {
     var updateCheck by mutableStateOf(updates.enabled)
         private set
@@ -77,6 +85,17 @@ class SettingsViewModel(
         updateCheck = value
         updates.enabled = value
     }
+
+    var backupReminder by mutableStateOf(backups.enabled)
+        private set
+    val lastBackupMillis: Long get() = backups.state.value.lastBackupMillis
+
+    fun onBackupReminderChange(value: Boolean) {
+        backupReminder = value
+        backups.enabled = value
+    }
+
+    fun errorReport(): String = crashes.text()
 
     fun checkForUpdate() {
         if (updateStatus == UpdateStatus.Checking) return
@@ -131,7 +150,7 @@ class SettingsViewModel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, _ -> SettingsViewModel(c.settings, c.fuelPriceService, c.updateChecker) }
+    val vm = appViewModel { c, _ -> SettingsViewModel(c.settings, c.fuelPriceService, c.updateChecker, c.backupReminder, c.crashReports) }
     val uriHandler = LocalUriHandler.current
     Scaffold(
         topBar = {
@@ -187,8 +206,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            SectionTitle("Backup")
+            Text(lastBackupText(vm.lastBackupMillis), style = MaterialTheme.typography.bodyMedium)
+            SwitchRow(
+                "An Backups erinnern",
+                vm.backupReminder,
+                vm::onBackupReminderChange,
+                supporting = "Hinweis auf der Startseite, wenn Änderungen ${BackupReminderLogic.AFTER_DAYS} Tage lang in keinem Backup stehen. " +
+                    "Blechakte sichert nichts von selbst.",
+            )
             SectionTitle("Über")
             Text("Blechakte Version ${vm.installedVersion}", style = MaterialTheme.typography.bodyMedium)
+            var report by rememberSaveable { mutableStateOf<String?>(null) }
+            TextButton(onClick = { report = vm.errorReport() }) { Text("Fehler melden") }
+            report?.let { ErrorReportDialog(it, onClose = { report = null }) }
             SwitchRow(
                 "Auf neue Versionen hinweisen",
                 vm.updateCheck,
