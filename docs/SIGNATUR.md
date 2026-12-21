@@ -22,7 +22,7 @@ App-ID (`de.blechakte`) und Schlüssel gehören ab dem ersten veröffentlichten 
 | Gültigkeit | 30000 Tage (rund 82 Jahre) | ein abgelaufenes Zertifikat lässt sich nicht verlängern |
 | Alias | `blechakte` | ein Schlüssel nur für diese App |
 | Name im Zertifikat | `CN=Blechakte` | das Zertifikat ist in jeder APK öffentlich lesbar: kein Name, keine Adresse, keine E-Mail |
-| Passwort | zufällig, mindestens 24 Zeichen, aus dem Passwortmanager | wird nie getippt, nur kopiert |
+| Passwort | zufällig, 32 Zeichen, nur Buchstaben und Ziffern, aus dem Passwortmanager | lässt sich im Notfall auch vom Papier abtippen |
 | Ort der Erzeugung | der eigene PC | nicht auf fremden Rechnern, Cloud-VMs oder Online-Generatoren |
 | Ort der Signatur | derselbe PC, mit `scripts/release-lokal.sh` | der Schlüssel verlässt den Rechner nie, und das Passwort steht in keiner Datei |
 
@@ -30,7 +30,7 @@ App-ID (`de.blechakte`) und Schlüssel gehören ab dem ersten veröffentlichten 
 
 Alle Befehle mit Passwortabfrage selbst in einem eigenen Terminal (Konsole) ausführen, nicht über einen KI-Assistenten. Die Eingabe bleibt unsichtbar. Die Ausgabe dieser Befehle nicht mit `|` oder `>` umleiten, sonst kann das Passwort beim Einfügen sichtbar werden.
 
-1. Im Passwortmanager einen neuen Eintrag „Blechakte Signaturschlüssel“ anlegen und ein zufälliges Passwort mit mindestens 24 Zeichen erzeugen lassen. Noch nichts anderes eintragen.
+1. Im Passwortmanager einen neuen Eintrag „Blechakte Signaturschlüssel“ anlegen und ein zufälliges Passwort mit 32 Zeichen erzeugen lassen (Buchstaben und Ziffern, keine Sonderzeichen). Der Eintrag ist vom Typ „Zugangsdaten“. Ein SSH-Schlüssel, wie ihn manche Passwortmanager anlegen können, eignet sich nicht: Ihm fehlt das Zertifikat, und mit Ed25519 lassen sich keine APKs signieren.
 2. Einen Ordner **außerhalb** des Projektordners anlegen, auf den nur du Zugriff hast:
 
    ```bash
@@ -43,7 +43,7 @@ Alle Befehle mit Passwortabfrage selbst in einem eigenen Terminal (Konsole) ausf
    keytool -genkeypair -storetype PKCS12 -keystore ~/Blechakte-Signatur/blechakte-release.jks -alias blechakte -keyalg RSA -keysize 4096 -validity 30000 -dname "CN=Blechakte"
    ```
 
-   `keytool` fragt zweimal nach dem Passwort. Es aus dem Passwortmanager einfügen (in Konsole mit Strg + Umschalt + V). Es steht bewusst nicht im Befehl, damit es nicht im Verlauf der Shell landet.
+   `keytool` fragt zweimal nach dem Passwort. Es aus dem Passwortmanager einfügen (in Konsole mit Strg + Umschalt + V). Es steht bewusst nicht im Befehl, damit es nicht im Verlauf der Shell landet. Nach der zweiten Eingabe rechnet `keytool` ein paar Sekunden: warten und nicht noch einmal einfügen, sonst steht das Passwort sichtbar im Terminal.
 4. Die Datei nur für dich lesbar machen:
 
    ```bash
@@ -66,29 +66,38 @@ Der SHA-256-Fingerabdruck des Zertifikats ist öffentlich und kein Geheimnis. Da
    openssl x509 -in ~/Blechakte-Signatur/blechakte-zertifikat.pem -noout -fingerprint -sha256 | cut -d= -f2 > docs/signatur-sha256.txt
    ```
 
-3. `docs/signatur-sha256.txt` über einen Pull Request nach `main` bringen. Der Fingerabdruck kommt außerdem in den Eintrag im Passwortmanager und in die README; in die Release-Beschreibung schreibt ihn das Skript.
+3. `docs/signatur-sha256.txt` über einen Pull Request nach `main` bringen. Der Fingerabdruck kommt außerdem in den Eintrag im Passwortmanager und mit dem ersten signierten Release in die README; in die Release-Beschreibung schreibt ihn das Skript.
 
 ## Schritt 3: Sichern, bevor irgendetwas anderes passiert
 
-Regel: drei Kopien, auf zwei verschiedenen Medien, eine davon außer Haus.
+Regel: drei Kopien, auf zwei verschiedenen Medien, eine davon außer Haus. Der Weg über die Kopie außer Haus muss auch dann funktionieren, wenn PC und Passwortmanager gleichzeitig weg sind.
 
-1. **Passwortmanager:** die Datei `blechakte-release.jks` als Anhang an den Eintrag aus Schritt 1, dazu Alias `blechakte` und den Fingerabdruck. Der Passwortmanager braucht ein starkes Hauptpasswort und Zwei-Faktor-Anmeldung.
-2. **Verschlüsselter USB-Stick** zu Hause, zum Beispiel mit LUKS in der KDE-Partitionsverwaltung eingerichtet: nur die Datei, das Passwort **nicht** auf denselben Stick.
-3. **Außer Haus:** ein zweiter verschlüsselter Stick bei einer Vertrauensperson oder im Schließfach, oder ein zweiter, getrennter Tresor im Passwortmanager.
+| Ort | Schlüsseldatei | Passwort |
+|---|---|---|
+| Eigener PC | ja | nein |
+| Passwortmanager, zum Beispiel Vaultwarden oder Bitwarden | ja, als Anhang | ja |
+| USB-Stick außer Haus | ja | nein |
+| Papier im verschlossenen Umschlag, außer Haus und nicht beim Stick | nein | ja |
 
-Jede Sicherung einmal ausprobieren, mit dem Pfad zur Datei in der Sicherung:
+Stick und Umschlag nützen einzeln niemandem etwas. Ein Schließfach reicht als gemeinsamer Ort für beide.
 
-```bash
-keytool -list -v -alias blechakte -keystore /pfad/zur/sicherung/blechakte-release.jks
-```
+1. **Passwortmanager:** `blechakte-release.jks` als Anhang an den Eintrag aus Schritt 1 hängen, dazu Alias und Fingerabdruck in die Notizen. Der Zugang braucht ein starkes Hauptpasswort und Zwei-Faktor-Anmeldung. Den Eintrag nicht in einer geteilten Sammlung ablegen. Danach den Anhang wieder herunterladen, mit `cmp` gegen das Original vergleichen und den Download löschen.
+2. **Selbst betriebener Server:** Bei Vaultwarden liegen Anhänge nicht in der Datenbank, sondern im Ordner `attachments/`. Das Server-Backup muss beides enthalten und darf nicht nur auf demselben Server liegen.
+3. **USB-Stick und Papier:** Die Datei auf den Stick kopieren, ihn auswerfen und wieder einstecken. Dann mit dem Pfad zur Datei auf dem Stick prüfen und das Passwort dabei vom Papier abtippen:
 
-Das Passwort muss passen und die Zeile `SHA256:` mit `docs/signatur-sha256.txt` übereinstimmen.
+   ```bash
+   keytool -list -alias blechakte -keystore /pfad/zum/stick/blechakte-release.jks
+   ```
+
+   Das Passwort muss passen und der Fingerabdruck mit `docs/signatur-sha256.txt` übereinstimmen.
+
+Zum Schluss den Verlauf der Zwischenablage leeren, denn darin kann das Passwort stehen bleiben. Einmal im Jahr Stick und Papier erneut prüfen.
 
 Nicht als Sicherung geeignet: E-Mail, Messenger, unverschlüsselte Cloud-Ordner, das Git-Repository (auch nicht privat), Screenshots, Chats mit KI-Assistenten.
 
 ## Schritt 4: Dem Release-Skript den Schlüssel zeigen
 
-Im Projektordner eine Datei `keystore.properties` anlegen. Sie enthält nur den Pfad, **kein Passwort**, und steht in `.gitignore`:
+Nach einem frischen Klon fehlen `local.properties` (Pfad zum Android SDK) und `keystore.properties`, beide sind nicht in Git. Im Projektordner eine Datei `keystore.properties` anlegen. Sie enthält nur den Pfad, **kein Passwort**, und steht in `.gitignore`:
 
 ```bash
 printf 'storeFile=%s\nkeyAlias=blechakte\n' "$HOME/Blechakte-Signatur/blechakte-release.jks" > keystore.properties
@@ -110,7 +119,7 @@ Gradle baut damit eine unsignierte Release-APK. Erst `apksigner` signiert sie un
 4. Den echten Lauf ohne `DRY_RUN=1` starten. Er baut und signiert neu, vergleicht den Fingerabdruck und legt erst danach Tag und Release an.
 5. Auf der Release-Seite prüfen, ob unter „Installation“ der richtige Fingerabdruck steht.
 
-Meldet das Skript „Signieren fehlgeschlagen“, ist das Passwort oder der Alias falsch. Es wurde dann noch nichts veröffentlicht, einfach neu starten.
+Meldet das Skript „Signieren fehlgeschlagen“, ist das Passwort oder der Alias falsch. Es wurde dann noch nichts veröffentlicht, einfach neu starten. Nach jedem signierten Lauf den Verlauf der Zwischenablage leeren.
 
 ## Schritt 6: Von der Testversion umziehen
 
@@ -142,7 +151,8 @@ Der Workflow `.github/workflows/release.yml` könnte die Release-APK ebenfalls s
 - [ ] Passwort im Passwortmanager erzeugt
 - [ ] Schlüssel außerhalb des Projektordners erzeugt (`CN=Blechakte`, RSA 4096, 30000 Tage)
 - [ ] SHA-256-Fingerabdruck in `docs/signatur-sha256.txt` und im Passwortmanager
-- [ ] Drei Sicherungen angelegt, eine außer Haus, Wiederherstellung einmal geprüft
+- [ ] Anhang im Passwortmanager und Stick mit dem Passwort vom Papier geprüft
+- [ ] Stick und Umschlag außer Haus, getrennt oder im Schließfach
 - [ ] `keystore.properties` angelegt, nur mit Pfad und Alias
 - [ ] Zwei-Faktor-Anmeldung bei GitHub und im Passwortmanager aktiv
 - [ ] Erstes signiertes Release gebaut, Fingerabdruck verglichen

@@ -116,7 +116,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 
 1.0 erscheint ohne Server-Sync, sobald diese Punkte erledigt sind:
 
-- [ ] Signierte Release-Version (`de.blechakte`) über GitHub-Releases, Anleitung in [docs/SIGNATUR.md](docs/SIGNATUR.md). Der Release-Build mit R8 ist auf dem Gerät geprüft (Version 0.4).
+- [ ] Signierte Release-Version (`de.blechakte`) über GitHub-Releases, Anleitung in [docs/SIGNATUR.md](docs/SIGNATUR.md). Der Schlüssel ist eingerichtet, sein Fingerabdruck steht in [docs/signatur-sha256.txt](docs/signatur-sha256.txt); es fehlt das erste signierte Release. Der Release-Build mit R8 ist auf dem Gerät geprüft (Version 0.4).
 - [ ] Umzug von der Testversion per Backup und Wiederherstellung beschrieben und geprüft.
 - [ ] Test auf neueren Android-Versionen und mit weiteren Testern.
 - [ ] Tankerkönig-Suche mit eigenem Schlüssel im Alltag geprüft.
