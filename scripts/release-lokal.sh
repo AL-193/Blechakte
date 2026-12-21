@@ -8,6 +8,8 @@
 # git mit Noreply-Adresse als user.email, GitHub-CLI "gh" (gh auth login).
 # Titel und Notizen stehen in docs/releases/<Tag>.md: erste Zeile Titel, danach die Notizen.
 # Liegt keystore.properties im Projektordner (docs/SIGNATUR.md), entsteht zusätzlich die signierte Release-APK.
+# Darin steht nur der Pfad zum Schlüssel; nach dem Passwort fragt apksigner beim Signieren. Der Fingerabdruck
+# des Schlüssels muss zu docs/signatur-sha256.txt passen, damit nie eine APK mit falschem Schlüssel erscheint.
 # Mehr dazu in docs/RELEASE.md.
 set -euo pipefail
 
@@ -62,9 +64,25 @@ case "$ACTIONS" in
 esac
 
 SIGN=0
+FINGERPRINT_FILE=docs/signatur-sha256.txt
+EXPECTED=
+[ -f "$FINGERPRINT_FILE" ] && EXPECTED=$(tr -d ':[:space:]' < "$FINGERPRINT_FILE" | tr 'A-F' 'a-f')
 if [ -f keystore.properties ]; then
   git check-ignore -q keystore.properties || fehler "keystore.properties wird von Git nicht ignoriert"
-  SIGN=1; ok "keystore.properties gefunden: signierte Release-APK wird mitgebaut"
+  if grep -qiE '^[[:space:]]*(store|key)Password' keystore.properties; then
+    fehler "In keystore.properties steht ein Passwort. Die Zeile löschen; das Passwort wird beim Signieren abgefragt."
+  fi
+  KEYSTORE=$(sed -n 's/^storeFile=//p' keystore.properties | head -1)
+  KEY_ALIAS=$(sed -n 's/^keyAlias=//p' keystore.properties | head -1)
+  [ -n "$KEYSTORE" ] && [ -f "$KEYSTORE" ] || fehler "Schlüsseldatei nicht gefunden: '${KEYSTORE:-storeFile fehlt in keystore.properties}'"
+  case "$(realpath "$KEYSTORE")" in "$(realpath "$TOP")"/*) fehler "Die Schlüsseldatei liegt im Projektordner. Bitte außerhalb ablegen." ;; esac
+  [ "$(stat -c %a "$KEYSTORE")" = 600 ] || warn "Die Schlüsseldatei ist für andere lesbar: chmod 600 '$KEYSTORE'"
+  [ -n "$EXPECTED" ] || nur_test_weiter "$FINGERPRINT_FILE fehlt: Fingerabdruck des Schlüssels dort eintragen und einchecken"
+  # Ohne Terminal an der Ausgabe könnte Java die Passworteingabe nicht verbergen.
+  if [ -t 0 ] && [ ! -t 1 ]; then fehler "Bitte die Ausgabe nicht umleiten, sonst wäre das Passwort bei der Eingabe sichtbar."; fi
+  SIGN=1; ok "Schlüssel gefunden: signierte Release-APK wird mitgebaut, das Passwort wird später abgefragt"
+elif [ -n "$EXPECTED" ]; then
+  nur_test_weiter "keystore.properties fehlt, das Release bekäme keine signierte APK"
 else
   warn "Keine keystore.properties: nur die Debug-APK"
 fi
@@ -72,7 +90,9 @@ fi
 schritt "Tests und APKs bauen"
 TASKS="testDebugUnitTest assembleDebug"
 [ "$SIGN" = 1 ] && TASKS="$TASKS assembleRelease"
-./gradlew $TASKS --console=plain
+# Ohne die Signatur-Variablen: Gradle baut die Release-APK unsigniert, signiert wird unten mit apksigner.
+env -u BLECHAKTE_KEYSTORE_FILE -u BLECHAKTE_KEYSTORE_PASSWORD -u BLECHAKTE_KEY_ALIAS -u BLECHAKTE_KEY_PASSWORD \
+  ./gradlew $TASKS --console=plain < /dev/null
 
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
@@ -80,10 +100,19 @@ cp app/build/outputs/apk/debug/app-debug.apk "$OUT/blechakte-$TAG-debug.apk"
 FILES=("$OUT/blechakte-$TAG-debug.apk")
 APKSIGNER="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)apksigner"
 if [ "$SIGN" = 1 ]; then
-  "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk > "$OUT/signer.txt"
+  schritt "Release-APK signieren"
+  # Das Passwort liest apksigner selbst ein; es steht in keiner Datei, Variable oder Befehlszeile.
+  "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "${KEY_ALIAS:-blechakte}" --v3-signing-enabled true --v4-signing-enabled false \
+    --out "$OUT/blechakte-$TAG.apk" app/build/outputs/apk/release/app-release-unsigned.apk \
+    || fehler "Signieren fehlgeschlagen (falsches Passwort oder falscher Alias?). Es wurde nichts veröffentlicht."
+  "$APKSIGNER" verify --print-certs "$OUT/blechakte-$TAG.apk" > "$OUT/signer.txt"
   FINGERPRINT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$OUT/signer.txt" | head -1)
   [ -n "$FINGERPRINT" ] || fehler "Release-APK ist nicht signiert"
-  cp app/build/outputs/apk/release/app-release.apk "$OUT/blechakte-$TAG.apk"
+  if [ "$FINGERPRINT" = "$EXPECTED" ]; then
+    ok "Signiert, Fingerabdruck stimmt mit $FINGERPRINT_FILE überein"
+  else
+    nur_test_weiter "Fingerabdruck $FINGERPRINT passt nicht zu $FINGERPRINT_FILE (${EXPECTED:-fehlt})"
+  fi
   FILES=("$OUT/blechakte-$TAG.apk" "${FILES[@]}")
 fi
 ok "Gebaut: $(for f in "${FILES[@]}"; do basename "$f"; done | paste -sd ' ')"
@@ -109,6 +138,10 @@ TITLE=$(head -1 "$NOTES_SRC")
 
 if [ "$DRY_RUN" = 1 ]; then
   schritt "Testlauf beendet: kein Tag, kein Release"
+  if [ "$SIGN" = 1 ]; then
+    mkdir -p app/build/testlauf && cp "${FILES[@]}" app/build/testlauf/
+    echo "    APKs zum Ausprobieren: app/build/testlauf/"
+  fi
   echo "    Titel: $TITLE"
   echo "    Notizen: $(wc -l < "$OUT/notes.md") Zeilen"
   exit 0
