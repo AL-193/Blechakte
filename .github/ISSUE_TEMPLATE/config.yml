@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Anleitung zum Testen
+    url: https://github.com/AL-193/Blechakte/blob/main/docs/TESTEN.md
+    about: Was es auszuprobieren gibt und worauf es beim Melden ankommt

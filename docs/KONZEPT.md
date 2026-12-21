@@ -1,6 +1,6 @@
 # Blechakte – Konzept
 
-Stand: 2026-12-22 (Meilensteine 1 bis 4 umgesetzt, Version 0.8)
+Stand: 2026-12-22 (Meilensteine 1 bis 4 umgesetzt, Version 0.9)
 
 Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
 
@@ -95,6 +95,10 @@ Im Tankformular ermittelt die App auf Knopfdruck die nächste Tankstelle und tr�
 **Tankkarte:** Ist als Zahlart „Tankkarte“ gewählt, wird die Karte aus einer Liste gewählt: UTA, DKV, Firmenkreditkarte oder „Sonstiges“ mit freiem Namen. Selbst eingetragene Karten stehen beim nächsten Mal mit in der Liste. Dazu gibt es den Schalter „Aus Kostenrechnung ausschließen“ (z. B. wenn der Arbeitgeber über UTA bezahlt). Bei einer neuen Tankung sind Zahlart, zuletzt genutzte Karte des Fahrzeugs und die Ausschluss-Einstellung dieser Karte schon vorbelegt.
 
 **Einstellungen:** Eine eigene Seite (Zahnrad auf der Startseite) nimmt im Abschnitt „Tankstellensuche (optional)“ den persönlichen, kostenlosen Tankerkönig-API-Schlüssel auf; „Speichern und prüfen“ testet ihn. Darunter schaltet „Beim Öffnen einer Tankung automatisch suchen“ die selbsttätige Suche ab. Der Schlüssel liegt in den App-Einstellungen des Geräts, nicht in der Datenbank, und ist deshalb nicht Teil von Backups.
+
+**Backup-Erinnerung (ab 0.9):** Die Startseite zeigt eine Karte, wenn Änderungen seit 30 Tagen in keinem Backup stehen, ohne bekanntes Backup nach 7 Tagen. „Später“ blendet sie eine Woche aus, in den Einstellungen lässt sie sich abschalten.
+
+**Fehlerbericht (ab 0.9):** Nach einem Absturz bietet die Startseite einen Bericht zum Ansehen und Kopieren an, jederzeit auch unter „Fehler melden“ in den Einstellungen. Er enthält App-Version, Handy, Android-Version und Programmstellen, aber keine Fehlermeldungen und keine Fahrzeugdaten. Gesendet wird nichts.
 
 **Update-Hinweis (ab 0.7):** Ohne App-Store erfährt man von neuen Versionen sonst nichts. Die App fragt deshalb höchstens einmal am Tag beim Start die öffentlichen Releases auf GitHub ab (`/repos/AL-193/Blechakte/releases`, ohne Anmeldung) und vergleicht die Tags nach Semantic Versioning mit der eigenen Version; `v0.7.0-alpha` gilt dabei als älter als `0.7.0`. Die Testversion meldet auch Vorabversionen, die Release-Version nur stabile. Ist eine neuere da, zeigt die Startseite eine Karte mit „Zur Release-Seite“ und „Ausblenden“; ausgeblendet bleibt sie bis zur nächsten Version. Die App lädt nichts selbst herunter. Unter „Über“ in den Einstellungen gibt es den Schalter „Auf neue Versionen hinweisen“ (Standard an) und den Knopf „Jetzt nach Updates suchen“. Fehler bleiben still; auch eine gescheiterte Abfrage zählt für die Tagesgrenze. Der Stand liegt in den App-Einstellungen, nicht in der Datenbank.
 

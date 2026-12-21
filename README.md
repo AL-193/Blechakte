@@ -41,6 +41,7 @@ Einen App-Store-Eintrag gibt es nicht. Die App meldet neue Versionen auf der Sta
 - **Reichweite im Blick:** Jede Tankung zeigt, wie weit die vorige Füllung gereicht hat; die Startseite zeigt den Durchschnitt der letzten fünf Füllungen neben dem km-Stand. Fahrten mit Anhänger lassen sich je Tankung markieren (ohne, teilweise, überwiegend), die Statistik zeigt den Verbrauch mit Anhänger und den Mehrverbrauch.
 - **Ehrliche Kosten:** Versicherung und Kfz-Steuer werden in der Statistik anteilig auf die Monate verteilt; bei Unfällen zählt der Eigenanteil (Rechnungen minus Erstattung).
 - **Nichts verpassen:** Termine nach Datum oder km-Stand (HU, Service, Reifen, Kündigungsfrist der Versicherung) mit Benachrichtigung, auch wenn die App nicht offen ist. Liegt auf GitHub eine neuere Version von Blechakte, zeigt die Startseite eine Karte mit Link zur Release-Seite.
+- **An Backups erinnert:** Stehen Änderungen 30 Tage lang in keinem Backup, weist die Startseite darauf hin (abschaltbar). Gesichert wird nur, wenn du es auslöst.
 - **Excel-tauglich:** Kosten als CSV, das deutsches Excel per Doppelklick richtig öffnet.
 - **Wenig tippen:** Beleg scannen oder PDF wählen, die App liest die Werte auf dem Gerät und schlägt sie zum Übernehmen vor; jeder Wert lässt sich vorher einzeln abhaken. Dazu Gesamtbetrag aus Menge × Preis, km-Stand oder gefahrene km, Vorschläge für Werkstatt und Tankkarte. Tankstelle und Literpreis per Standort (Tankerkönig), beim Laden der zuletzt bezahlte Preis je Ladepunkt, und ein Widget „Schnell tanken“ auf dem Startbildschirm.
 
@@ -61,7 +62,7 @@ Blechakte hat kein eigenes Konto und keinen eigenen Server; alle Daten liegen au
 | Google (ML Kit) | Nutzungs- und Leistungsdaten der Texterkennung: Gerätemodell, Android-Version, App-Paket und -Version, Laufzeiten, Bildformat und -auflösung, eine Kennung je Installation | Von ML Kit selbst, gelegentlich im Hintergrund; laut Google verschlüsselt und ohne Weitergabe an Dritte. Belegbilder und erkannter Text verlassen das Gerät nicht. Ein Abschalten sieht Google nicht vor. |
 | Google (Play-Dienste) | Dokumentenscanner und Standortbestimmung laufen in den Google Play-Diensten; was diese senden, richtet sich nach den Google-Einstellungen des Geräts (z. B. Standortgenauigkeit) | Beim Scannen bzw. beim Ermitteln des Standorts |
 
-Belege, Fahrzeugdaten, Einträge und Backups überträgt Blechakte nirgendwohin. Quellen: [ML Kit Nutzungsbedingungen](https://developers.google.com/ml-kit/terms), [ML Kit Datenoffenlegung](https://developers.google.com/ml-kit/android-data-disclosure).
+Belege, Fahrzeugdaten, Einträge und Backups überträgt Blechakte nirgendwohin. Stürzt die App ab, hält sie den letzten Fehler auf dem Handy fest; weitergeben kannst nur du ihn (**Zahnrad → Fehler melden**). Quellen: [ML Kit Nutzungsbedingungen](https://developers.google.com/ml-kit/terms), [ML Kit Datenoffenlegung](https://developers.google.com/ml-kit/android-data-disclosure).
 
 ## Weg zu 1.0
 
@@ -89,7 +90,7 @@ Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, 
 
 ## Mitmachen
 
-Fehler gefunden oder eine Idee? Am besten als [Issue](https://github.com/AL-193/Blechakte/issues) melden. Was dabei hilft und wie Code-Beiträge laufen, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
+**Tester gesucht:** Was es auszuprobieren gibt und wie du etwas meldest, steht in [Blechakte testen](docs/TESTEN.md). Fehler und Ideen kommen als [Issue](https://github.com/AL-193/Blechakte/issues/new/choose), Code-Beiträge beschreibt [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Bitte keine echten Belege, Kennzeichen, Backups oder API-Schlüssel in Issues hochladen,** sie sind öffentlich.
 
@@ -138,7 +139,7 @@ app/schemas/     Exportierte Datenbankschemata (Grundlage für Migrationen)
 
 - [Installation, Update und Umzug](docs/INSTALLATION.md)
 - [Tankerkönig](docs/TANKERKOENIG.md): Schlüssel anfordern und eintragen, Datenübertragung, Fehlermeldungen
-- [Mitmachen](CONTRIBUTING.md)
+- [Blechakte testen](docs/TESTEN.md) und [Mitmachen](CONTRIBUTING.md)
 - [Konzept](docs/KONZEPT.md): Umfang, Architektur, Datenmodell, Funktionen im Detail
 - [Entscheidungen](docs/ENTSCHEIDUNGEN.md): was festgelegt ist und warum
 - [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import

@@ -1,0 +1,49 @@
+name: Fehler melden
+description: Etwas stürzt ab, fehlt oder stimmt nicht
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden!
+
+        **Diese Seite ist öffentlich.** Bitte keine echten Belege, Kennzeichen, Policen, Backups oder API-Schlüssel hochladen und Screenshots vorher schwärzen.
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen?
+      placeholder: |
+        1. Tankung geöffnet
+        2. Beleg gescannt
+        3. Erwartet: … Passiert ist: …
+    validations:
+      required: true
+  - type: textarea
+    id: bericht
+    attributes:
+      label: Fehlerbericht aus der App
+      description: "In der App: Zahnrad → Fehler melden → Kopieren, dann hier einfügen. Enthält App-Version, Handy und Android-Version, keine Fahrzeugdaten."
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: haeufigkeit
+    attributes:
+      label: Wie oft passiert es?
+      options:
+        - Jedes Mal
+        - Manchmal
+        - Bisher einmal
+  - type: textarea
+    id: mehr
+    attributes:
+      label: Screenshots oder weitere Hinweise
+      description: Freiwillig. Persönliche Angaben vorher schwärzen.
+  - type: checkboxes
+    id: privat
+    attributes:
+      label: Datenschutz
+      options:
+        - label: Mein Beitrag enthält keine echten Belege, Kennzeichen, Policen, Backups oder API-Schlüssel.
+          required: true

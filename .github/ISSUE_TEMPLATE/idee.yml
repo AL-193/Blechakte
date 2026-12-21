@@ -1,0 +1,19 @@
+name: Idee oder Wunsch
+description: Etwas fehlt dir oder ginge einfacher
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**Diese Seite ist öffentlich.** Bitte keine persönlichen Angaben hineinschreiben."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Was möchtest du erreichen?
+      description: Beschreibe die Situation, in der dir etwas fehlt.
+    validations:
+      required: true
+  - type: textarea
+    id: loesung
+    attributes:
+      label: Wie könnte es aussehen?
+      description: Freiwillig

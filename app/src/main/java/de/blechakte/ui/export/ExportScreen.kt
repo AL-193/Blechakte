@@ -49,11 +49,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import de.blechakte.data.BlechakteRepository
+import de.blechakte.data.backup.BackupReminder
 import de.blechakte.data.db.VehicleEntity
 import de.blechakte.data.export.ExportService
 import de.blechakte.domain.BackupCrypto
 import de.blechakte.domain.CsvExport
 import de.blechakte.domain.LedgerEntry
+import de.blechakte.ui.backup.lastBackupText
 import de.blechakte.ui.common.Period
 import de.blechakte.ui.common.appViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +72,7 @@ data class ExportData(val vehicles: List<VehicleEntity>, val ledger: List<Ledger
 class ExportViewModel(
     repository: BlechakteRepository,
     private val service: ExportService,
+    private val backups: BackupReminder,
     private val handle: SavedStateHandle,
 ) : ViewModel() {
     val data: StateFlow<ExportData?> = combine(repository.vehicles(), repository.ledger) { v, l ->
@@ -100,6 +103,8 @@ class ExportViewModel(
 
     /** Passwort des offenen Backup-Auftrags; null, wenn keiner offen ist oder der Prozess zwischendurch beendet wurde. */
     private var pendingBackupPassword: String? = null
+
+    val backupState: StateFlow<BackupReminder.State> = backups.state
 
     var busy by mutableStateOf(false)
         private set
@@ -178,7 +183,7 @@ class ExportViewModel(
             return
         }
         run({ if (pw.isEmpty()) "Backup erstellt." else "Verschlüsseltes Backup erstellt." }) {
-            service.writeBackup(uri, pw.takeIf { it.isNotEmpty() }?.toCharArray())
+            backups.saved(service.writeBackup(uri, pw.takeIf { it.isNotEmpty() }?.toCharArray()).toEpochMilli())
         }
     }
 
@@ -186,7 +191,7 @@ class ExportViewModel(
 
     fun restore(uri: Uri, password: String?) {
         run({ restartRequired = true; "Backup wiederhergestellt. Die App startet neu." }) {
-            service.restore(uri, password?.toCharArray())
+            service.restore(uri, password?.toCharArray())?.let { backups.restored(it.toEpochMilli()) }
         }
     }
 
@@ -203,8 +208,9 @@ fun countLabel(n: Int, singular: String, plural: String) = "$n ${if (n == 1) sin
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExportScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, h -> ExportViewModel(c.repository, c.exportService, h) }
+    val vm = appViewModel { c, h -> ExportViewModel(c.repository, c.exportService, c.backupReminder, h) }
     val data by vm.data.collectAsStateWithLifecycle()
+    val backupState by vm.backupState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -292,6 +298,7 @@ fun ExportScreen(onBack: () -> Unit) {
                 "Sichert alle Fahrzeuge, Einträge und Belege in eine Datei, z. B. auf USB, SD-Karte oder in einen Cloud-Ordner. " +
                     "Mit Passwort ist die Datei verschlüsselt; ohne das Passwort lässt sie sich nicht wiederherstellen.",
             ) {
+                Text(lastBackupText(backupState.lastBackupMillis), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = vm.password, onValueChange = { vm.password = it }, label = { Text("Passwort (optional)") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true,
