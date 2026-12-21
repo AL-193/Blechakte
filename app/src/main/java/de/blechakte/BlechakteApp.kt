@@ -58,6 +58,6 @@ class AppContainer(app: Application) {
     /** Releases auf GitHub; in Tests durch eine Attrappe ersetzbar. */
     var releaseSource: ReleaseSource = GitHubReleaseSource()
 
-    /** Testversion meldet auch Vorabversionen, die Release-Version nur stabile. */
+    /** Die Testversion meldet immer auch Vorabversionen, die Release-Version nur, solange sie selbst eine ist. */
     val updateChecker = UpdateChecker(settings, { releaseSource }, BuildConfig.VERSION_NAME, includePreReleases = BuildConfig.DEBUG)
 }

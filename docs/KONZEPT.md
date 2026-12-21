@@ -1,6 +1,6 @@
 # Blechakte – Konzept
 
-Stand: 2026-11-12 (Meilensteine 1 bis 4 umgesetzt)
+Stand: 2026-12-22 (Meilensteine 1 bis 4 umgesetzt, Version 0.8)
 
 Blechakte ist eine digitale Fahrzeugakte als native Android-App (Kotlin, Jetpack Compose), die je Fahrzeug Tankungen, Kosten, Versicherung, Steuer und Unfälle samt Belegen sammelt und auswertet. Daten liegen zuerst lokal auf dem Gerät; ein selbst gehosteter Server (Docker) kommt später als optionaler Sync dazu.
 
@@ -204,7 +204,7 @@ Jeder Meilenstein endet mit einer installierbaren APK, die im Alltag genutzt wer
 1. **M1 – Grundgerüst und Kernfunktionen:** Projekt, Datenbank, Fahrzeuge, Tankungen und Kosten manuell, Belegfoto/-PDF anhängen, Auswertung, Suche/Filter, CSV-Export der Kosten, Belege als ZIP, Backup und Wiederherstellung, Adresse der Tankstelle per Standort.
 2. **M2 – Vollständige Akte (fertig):** Versicherung, Steuer, Unfälle als Vorgang, Termine mit Benachrichtigung, Zeitleiste je Fahrzeug.
 3. **M3 – OCR (fertig, auf dem Gerät geprüft):** Document Scanner, PDF lesen, Parser für Tankbeleg, Rechnung, Police, Steuerbescheid, Suche im Belegtext. Seit 0.4 gibt es erste Testfälle aus echten, anonymisierten Handyfotos (`OcrPhotoTest`); die Sammlung wächst mit jedem gefundenen Fehler.
-4. **M4 – Komfort (fertig, noch ohne Gerätetest):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Einstellungsseite für den Schlüssel, Ladepreis je Ladepunkt, Widget „Schnell tanken“ (2×1; ein Tipp öffnet das Tankformular des zuletzt getankten Fahrzeugs, ohne Tankung des ersten, ohne Fahrzeug die App). Auf dem Gerät geprüft (Widget, Standortfreigabe, Ladepunkt, Antwortformat gegen die echte Schnittstelle); offen ist nur die Suche mit eigenem Schlüssel im Alltag.
+4. **M4 – Komfort (fertig):** Tankstelle und aktueller Preis per Standort (Tankerkönig), Einstellungsseite für den Schlüssel, Ladepreis je Ladepunkt, Widget „Schnell tanken“ (2×1; ein Tipp öffnet das Tankformular des zuletzt getankten Fahrzeugs, ohne Tankung des ersten, ohne Fahrzeug die App). Auf dem Gerät geprüft (Widget, Standortfreigabe, Ladepunkt, Antwortformat gegen die echte Schnittstelle); offen ist nur die Suche mit eigenem Schlüssel im Alltag.
 5. **Version 1.0:** signierte Release-Version, Umzug von der Testversion, Tests auf neueren Android-Versionen, Hinweise bei gescheiterter Texterkennung und bei neuen Versionen, überarbeitete Dokumentation für ein öffentliches Repository. Stand in der README unter „Weg zu 1.0“.
 6. **M5 – Server:** OpenAPI-Schnittstelle, Docker-Compose (API + PostgreSQL + Beleg-Volume), Sync-Worker in der App, Einrichtung per URL + Token, Import von App-Backups (auch verschlüsselt) auf dem Server.
 

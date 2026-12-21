@@ -156,4 +156,4 @@ Der Workflow `.github/workflows/release.yml` könnte die Release-APK ebenfalls s
 - [ ] `keystore.properties` angelegt, nur mit Pfad und Alias
 - [ ] Zwei-Faktor-Anmeldung bei GitHub und im Passwortmanager aktiv
 - [ ] Erstes signiertes Release gebaut, Fingerabdruck verglichen
-- [ ] Fingerabdruck in die README übernommen
+- [ ] Fingerabdruck in README und INSTALLATION.md übernommen

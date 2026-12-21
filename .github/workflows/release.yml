@@ -39,7 +39,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VERSION="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
           case "${TAG#v}" in
-            "$VERSION"|"$VERSION"-*) echo "Tag $TAG passt zu versionName $VERSION" ;;
+            "$VERSION") echo "Tag $TAG passt zu versionName $VERSION" ;;
             *) echo "::error::Tag $TAG passt nicht zu versionName $VERSION in app/build.gradle.kts"; exit 1 ;;
           esac
 

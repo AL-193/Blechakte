@@ -47,7 +47,8 @@ git fetch -q origin main --tags
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || nur_test_weiter "main ist nicht auf dem Stand von origin/main (git pull)"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && fehler "Tag $TAG gibt es schon"
 VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-case "${TAG#v}" in "$VERSION"|"$VERSION"-*) ;; *) fehler "Tag $TAG passt nicht zu versionName $VERSION";; esac
+# Genau gleich, auch der Zusatz: Eine Beta mit versionName ohne „-beta“ bekäme keinen Hinweis auf die nächste Version.
+[ "${TAG#v}" = "$VERSION" ] || fehler "Tag $TAG passt nicht zu versionName $VERSION"
 ok "main aktuell, versionName $VERSION passt zu $TAG"
 
 EMAIL=$(git config user.email || true)

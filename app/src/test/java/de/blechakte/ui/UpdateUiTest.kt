@@ -1,5 +1,6 @@
 package de.blechakte.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
@@ -95,6 +96,23 @@ class UpdateUiTest {
         app.fakeReleases.error = IOException("GitHub antwortet mit HTTP 403")
         rule.onNodeWithText("Jetzt nach Updates suchen").performScrollTo().performClick()
         waitFor("Prüfung nicht möglich: GitHub antwortet mit HTTP 403")
+    }
+
+    /** Auf dem Galaxy S9 lag das Ergebnis unter dem Bildschirmrand (Version 0.7). */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun `Ergebnis ist auf kleinem Bildschirm ohne Scrollen sichtbar`() {
+        openSettings()
+        rule.onNodeWithText("Jetzt nach Updates suchen").performScrollTo().performClick()
+        waitFor("Du hast die neueste Version.")
+        rule.waitForIdle()
+        rule.onNodeWithText("Du hast die neueste Version.").assertIsDisplayed()
+
+        app.fakeReleases.releases = listOf(newer)
+        rule.onNodeWithText("Jetzt nach Updates suchen").performClick()
+        waitFor("Alpha 99 ist verfügbar.")
+        rule.waitForIdle()
+        rule.onNodeWithText("Zur Release-Seite").assertIsDisplayed()
     }
 
     @Test

@@ -139,6 +139,18 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `signierte Beta meldet neue Betas und die stabile Version`() = runBlocking {
+        source.releases = listOf(release("v0.8.0-beta"), release("v0.9.0-beta"))
+        val c = checker(installed = "0.8.0-beta", pre = false)
+        assertEquals(UpdateCheckResult.Available(release("v0.9.0-beta")), c.checkNow())
+        assertEquals("v0.9.0-beta", c.card.value?.tag)
+        // Auch nach einem Neustart, wenn die Karte aus den Einstellungen kommt.
+        assertEquals("v0.9.0-beta", checker(installed = "0.8.0-beta", pre = false).card.value?.tag)
+        source.releases = listOf(release("v0.8.0-beta"), release("v0.8.0"))
+        assertEquals(UpdateCheckResult.Available(release("v0.8.0")), c.checkNow())
+    }
+
+    @Test
     fun `Quelle fragt die Release-Liste ab und meldet unlesbare Antworten`() = runBlocking {
         val urls = mutableListOf<String>()
         val ok = GitHubReleaseSource { url ->
