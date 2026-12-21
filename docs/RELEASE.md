@@ -20,7 +20,7 @@ DRY_RUN=1 scripts/release-lokal.sh v0.6.0-alpha
 scripts/release-lokal.sh v0.6.0-alpha
 ```
 
-Der Testlauf baut und prüft alles, legt aber weder Tag noch Release an. Der echte Lauf führt die Tests aus, baut die Debug-APK, legt den Tag an, pusht ihn und erstellt das Release. Liegt `keystore.properties` im Projektordner ([SIGNATUR.md](SIGNATUR.md)), baut er zusätzlich die signierte Release-APK.
+Der Testlauf baut und prüft alles, legt aber weder Tag noch Release an. Der echte Lauf führt die Tests aus, baut die Debug-APK, legt den Tag an, pusht ihn und erstellt das Release. Liegt `keystore.properties` im Projektordner ([SIGNATUR.md](SIGNATUR.md)), baut er zusätzlich die signierte Release-APK und fragt dabei nach dem Passwort des Schlüssels. Diese Läufe startet deshalb der Schlüsselinhaber selbst in seinem Terminal, ohne die Ausgabe umzuleiten. Der Fingerabdruck muss zu `docs/signatur-sha256.txt` passen, sonst bricht das Skript vor dem Tag ab.
 
 Das Skript bricht ab, wenn GitHub Actions eingeschaltet sind: Der Release-Workflow würde nach dem Tag-Push die hochgeladene APK durch seine eigene ersetzen.
 
@@ -35,4 +35,4 @@ git tag -a v0.6.0-alpha --cleanup=verbatim -F docs/releases/v0.6.0-alpha.md
 git push origin v0.6.0-alpha
 ```
 
-Der Workflow `.github/workflows/release.yml` prüft Tag und `versionName`, führt die Tests aus, baut die APK und legt das Release an. Tags einzeln pushen: Bei mehr als drei Tags in einem Push startet GitHub keinen Workflow.
+Der Workflow `.github/workflows/release.yml` prüft Tag und `versionName`, führt die Tests aus, baut die Debug-APK und legt das Release an. Eine signierte Release-APK entsteht so nicht, weil der Schlüssel nicht bei GitHub liegt; dafür ist Weg 1 da. Tags einzeln pushen: Bei mehr als drei Tags in einem Push startet GitHub keinen Workflow.

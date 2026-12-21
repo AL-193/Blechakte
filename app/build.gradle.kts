@@ -9,9 +9,10 @@ plugins {
 }
 
 /*
- * Release-Signatur (siehe docs/SIGNATUR.md). Die Werte kommen aus Umgebungsvariablen (GitHub Actions)
- * oder lokal aus keystore.properties im Projektordner. Beides gehört nie ins Repository.
- * Fehlen sie, entsteht eine unsignierte Release-APK; Debug-Builds sind davon nicht betroffen.
+ * Release-Signatur (siehe docs/SIGNATUR.md). Gradle signiert nur, wenn Schlüsseldatei UND Passwort bekannt sind
+ * (Umgebungsvariablen in GitHub Actions). Lokal steht in keystore.properties nur der Pfad: Dann entsteht eine
+ * unsignierte Release-APK, und scripts/release-lokal.sh signiert sie mit Passwortabfrage.
+ * Debug-Builds sind davon nicht betroffen.
  */
 val keystoreProperties = Properties().apply {
     rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
@@ -21,6 +22,7 @@ fun signingValue(property: String, env: String): String? =
     System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(property)?.takeIf { it.isNotBlank() }
 
 val releaseStoreFile = signingValue("storeFile", "BLECHAKTE_KEYSTORE_FILE")
+val releaseStorePassword = signingValue("storePassword", "BLECHAKTE_KEYSTORE_PASSWORD")
 
 android {
     namespace = "de.blechakte"
@@ -38,10 +40,10 @@ android {
     }
 
     signingConfigs {
-        if (releaseStoreFile != null) {
+        if (releaseStoreFile != null && releaseStorePassword != null) {
             create("release") {
                 storeFile = rootProject.file(releaseStoreFile)
-                storePassword = signingValue("storePassword", "BLECHAKTE_KEYSTORE_PASSWORD")
+                storePassword = releaseStorePassword
                 keyAlias = signingValue("keyAlias", "BLECHAKTE_KEY_ALIAS")
                 keyPassword = signingValue("keyPassword", "BLECHAKTE_KEY_PASSWORD")
                 // v3 erlaubt später einen geordneten Schlüsseltausch (Rotation), ohne dass Nutzer neu installieren müssen.

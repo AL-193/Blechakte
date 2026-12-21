@@ -132,7 +132,7 @@ Ab 1.0 gilt: Jede Änderung am Datenbankschema bekommt eine Migration mit Test, 
 - [Entscheidungen](docs/ENTSCHEIDUNGEN.md): was festgelegt ist und warum
 - [Backup-Format](docs/BACKUP-FORMAT.md): Aufbau und Verschlüsselung des Backups, Anforderungen an den Server-Import
 - [Tankerkönig](docs/TANKERKOENIG.md): Schlüssel anfordern und eintragen, Datenübertragung, Fehlermeldungen
-- [Release-Signatur](docs/SIGNATUR.md): Signaturschlüssel erzeugen, sichern und bei GitHub hinterlegen
+- [Release-Signatur](docs/SIGNATUR.md): Signaturschlüssel erzeugen, sichern und lokal damit signieren
 - [Release veröffentlichen](docs/RELEASE.md): Version anheben, Notizen schreiben, lokal oder per GitHub Actions bauen
 
 ## Lizenz

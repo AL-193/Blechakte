@@ -1,8 +1,8 @@
 # Release-Signatur einrichten
 
-Diese Anleitung beschreibt, wie der Signaturschlüssel für die Release-Version von Blechakte (`de.blechakte`) entsteht, wo er sicher aufbewahrt wird und wie GitHub damit die Release-APK baut. Sie ist für Windows mit PowerShell geschrieben; unter macOS und Linux gelten dieselben Schritte mit den dort üblichen Befehlen.
+Diese Anleitung beschreibt, wie der Signaturschlüssel für die Release-Version von Blechakte (`de.blechakte`) entsteht, wo er sicher aufbewahrt wird und wie damit auf dem eigenen Rechner die Release-APK entsteht. Sie ist für Kubuntu geschrieben; auf anderen Linux-Systemen gelten dieselben Befehle.
 
-> **Kurz gesagt:** Einen Schlüssel einmal auf dem eigenen PC erzeugen, sofort dreifach sichern, als GitHub-Secret hinterlegen und danach nie wieder anfassen. Schlüssel und Passwort bekommt niemand, auch kein Mitwirkender und kein KI-Assistent.
+> **Kurz gesagt:** Einen Schlüssel einmal auf dem eigenen PC erzeugen, sofort dreifach sichern und nur zum Signieren benutzen. Er bleibt auf dem eigenen Rechner und wird nicht bei GitHub hinterlegt. Schlüssel und Passwort bekommt niemand, auch kein Mitwirkender und kein KI-Assistent.
 
 ## Warum das wichtig ist
 
@@ -24,81 +24,93 @@ App-ID (`de.blechakte`) und Schlüssel gehören ab dem ersten veröffentlichten 
 | Name im Zertifikat | `CN=Blechakte` | das Zertifikat ist in jeder APK öffentlich lesbar: kein Name, keine Adresse, keine E-Mail |
 | Passwort | zufällig, mindestens 24 Zeichen, aus dem Passwortmanager | wird nie getippt, nur kopiert |
 | Ort der Erzeugung | der eigene PC | nicht auf fremden Rechnern, Cloud-VMs oder Online-Generatoren |
+| Ort der Signatur | derselbe PC, mit `scripts/release-lokal.sh` | der Schlüssel verlässt den Rechner nie, und das Passwort steht in keiner Datei |
 
 ## Schritt 1: Schlüssel erzeugen
 
-1. Im Passwortmanager einen neuen Eintrag „Blechakte Signaturschlüssel“ anlegen und ein zufälliges Passwort mit mindestens 24 Zeichen erzeugen lassen. Noch nichts anderes eintragen.
-2. Einen Ordner **außerhalb** des Projektordners anlegen, zum Beispiel `C:\Users\<Name>\Blechakte-Signatur`.
-3. `keytool` kommt mit jedem JDK. Mit Android Studio liegt es unter `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`. PowerShell öffnen und ausführen:
+Alle Befehle mit Passwortabfrage selbst in einem eigenen Terminal (Konsole) ausführen, nicht über einen KI-Assistenten. Die Eingabe bleibt unsichtbar. Die Ausgabe dieser Befehle nicht mit `|` oder `>` umleiten, sonst kann das Passwort beim Einfügen sichtbar werden.
 
-   ```powershell
-   $keytool = "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe"
-   $ordner  = "$HOME\Blechakte-Signatur"
-   New-Item -ItemType Directory -Force $ordner | Out-Null
-   & $keytool -genkeypair -v -storetype PKCS12 -keystore "$ordner\blechakte-release.jks" `
-       -alias blechakte -keyalg RSA -keysize 4096 -validity 30000 -dname "CN=Blechakte"
+1. Im Passwortmanager einen neuen Eintrag „Blechakte Signaturschlüssel“ anlegen und ein zufälliges Passwort mit mindestens 24 Zeichen erzeugen lassen. Noch nichts anderes eintragen.
+2. Einen Ordner **außerhalb** des Projektordners anlegen, auf den nur du Zugriff hast:
+
+   ```bash
+   mkdir -m 700 ~/Blechakte-Signatur
    ```
 
-4. `keytool` fragt zweimal nach dem Passwort. Es aus dem Passwortmanager einfügen. Das Passwort steht bewusst nicht im Befehl, damit es nicht im PowerShell-Verlauf landet.
+3. Den Schlüssel erzeugen (`keytool` gehört zum JDK):
 
-## Schritt 2: Fingerabdruck notieren
+   ```bash
+   keytool -genkeypair -storetype PKCS12 -keystore ~/Blechakte-Signatur/blechakte-release.jks -alias blechakte -keyalg RSA -keysize 4096 -validity 30000 -dname "CN=Blechakte"
+   ```
 
-```powershell
-& $keytool -list -v -keystore "$ordner\blechakte-release.jks" -alias blechakte
-```
+   `keytool` fragt zweimal nach dem Passwort. Es aus dem Passwortmanager einfügen (in Konsole mit Strg + Umschalt + V). Es steht bewusst nicht im Befehl, damit es nicht im Verlauf der Shell landet.
+4. Die Datei nur für dich lesbar machen:
 
-Die Zeile `SHA256:` ist der Fingerabdruck des Zertifikats. Er ist öffentlich und kein Geheimnis: Er kommt in den Passwortmanager-Eintrag, in die README und in jede Release-Beschreibung (das erledigt der Release-Workflow). Damit kann jeder prüfen, ob eine APK wirklich von dir stammt.
+   ```bash
+   chmod 600 ~/Blechakte-Signatur/blechakte-release.jks
+   ```
+
+## Schritt 2: Fingerabdruck eintragen
+
+Der SHA-256-Fingerabdruck des Zertifikats ist öffentlich und kein Geheimnis. Damit kann jeder prüfen, ob eine APK wirklich von dir stammt, und das Release-Skript bricht ab, wenn versehentlich mit einem anderen Schlüssel signiert wurde.
+
+1. Das öffentliche Zertifikat ausgeben (fragt nach dem Passwort):
+
+   ```bash
+   keytool -exportcert -rfc -keystore ~/Blechakte-Signatur/blechakte-release.jks -alias blechakte -file ~/Blechakte-Signatur/blechakte-zertifikat.pem
+   ```
+
+2. Daraus im Projektordner den Fingerabdruck schreiben (ohne Passwort):
+
+   ```bash
+   openssl x509 -in ~/Blechakte-Signatur/blechakte-zertifikat.pem -noout -fingerprint -sha256 | cut -d= -f2 > docs/signatur-sha256.txt
+   ```
+
+3. `docs/signatur-sha256.txt` über einen Pull Request nach `main` bringen. Der Fingerabdruck kommt außerdem in den Eintrag im Passwortmanager und in die README; in die Release-Beschreibung schreibt ihn das Skript.
 
 ## Schritt 3: Sichern, bevor irgendetwas anderes passiert
 
 Regel: drei Kopien, auf zwei verschiedenen Medien, eine davon außer Haus.
 
-1. **Passwortmanager:** die Datei `blechakte-release.jks` als Anhang an den Eintrag aus Schritt 1, dazu Alias `blechakte` und den SHA-256-Fingerabdruck. Der Passwortmanager braucht ein starkes Hauptpasswort und Zwei-Faktor-Anmeldung.
-2. **Verschlüsselter USB-Stick** zu Hause, zum Beispiel mit BitLocker To Go: nur die Datei, das Passwort **nicht** auf denselben Stick.
+1. **Passwortmanager:** die Datei `blechakte-release.jks` als Anhang an den Eintrag aus Schritt 1, dazu Alias `blechakte` und den Fingerabdruck. Der Passwortmanager braucht ein starkes Hauptpasswort und Zwei-Faktor-Anmeldung.
+2. **Verschlüsselter USB-Stick** zu Hause, zum Beispiel mit LUKS in der KDE-Partitionsverwaltung eingerichtet: nur die Datei, das Passwort **nicht** auf denselben Stick.
 3. **Außer Haus:** ein zweiter verschlüsselter Stick bei einer Vertrauensperson oder im Schließfach, oder ein zweiter, getrennter Tresor im Passwortmanager.
 
-Die Sicherung einmal ausprobieren: die Datei aus der Sicherung in einen leeren Ordner kopieren und Schritt 2 damit ausführen. Das Passwort muss passen und der Fingerabdruck übereinstimmen. Danach die Testkopie löschen.
+Jede Sicherung einmal ausprobieren, mit dem Pfad zur Datei in der Sicherung:
+
+```bash
+keytool -list -v -alias blechakte -keystore /pfad/zur/sicherung/blechakte-release.jks
+```
+
+Das Passwort muss passen und die Zeile `SHA256:` mit `docs/signatur-sha256.txt` übereinstimmen.
 
 Nicht als Sicherung geeignet: E-Mail, Messenger, unverschlüsselte Cloud-Ordner, das Git-Repository (auch nicht privat), Screenshots, Chats mit KI-Assistenten.
 
-## Schritt 4: Secrets bei GitHub hinterlegen
+## Schritt 4: Dem Release-Skript den Schlüssel zeigen
 
-Der Release-Workflow (`.github/workflows/release.yml`) baut die signierte APK nur, wenn diese vier Secrets existieren. Ohne sie entsteht wie bisher nur die Debug-APK.
+Im Projektordner eine Datei `keystore.properties` anlegen. Sie enthält nur den Pfad, **kein Passwort**, und steht in `.gitignore`:
 
-1. Die Schlüsseldatei als Base64 direkt in die Zwischenablage kopieren (es entsteht keine Datei):
+```bash
+printf 'storeFile=%s\nkeyAlias=blechakte\n' "$HOME/Blechakte-Signatur/blechakte-release.jks" > keystore.properties
+```
 
-   ```powershell
-   [Convert]::ToBase64String([IO.File]::ReadAllBytes("$ordner\blechakte-release.jks")) | Set-Clipboard
-   ```
-
-2. Auf GitHub: Repository **Settings → Secrets and variables → Actions → New repository secret**. Vier Secrets anlegen:
-
-   | Name | Wert |
-   |---|---|
-   | `BLECHAKTE_KEYSTORE_BASE64` | Inhalt der Zwischenablage aus Schritt 1 |
-   | `BLECHAKTE_KEYSTORE_PASSWORD` | das Passwort aus dem Passwortmanager |
-   | `BLECHAKTE_KEY_ALIAS` | `blechakte` |
-   | `BLECHAKTE_KEY_PASSWORD` | dasselbe Passwort (bei PKCS12 identisch) |
-
-3. Die Zwischenablage leeren: `Set-Clipboard -Value $null`. Falls der Windows-Zwischenablageverlauf an ist (Win + V), den Eintrag dort ebenfalls löschen.
-
-Was dabei zu beachten ist:
-
-- Secrets sind nach dem Speichern nicht mehr lesbar, auch nicht für dich. Die Sicherung aus Schritt 3 bleibt die einzige Quelle.
-- Workflows aus Forks bekommen keine Secrets. Wer aber **Schreibrechte** am Repository hat, kann einen Workflow ändern und die Secrets auslesen. Schreibrechte deshalb nur an Personen geben, denen du den Schlüssel auch persönlich geben würdest, und Änderungen an `.github/workflows/` in Pull Requests genau ansehen.
-- Das GitHub-Konto braucht Zwei-Faktor-Anmeldung.
-- Später, wenn weitere Personen mitarbeiten: die Secrets in eine GitHub-Umgebung („Environment“) `release` verschieben, die nur für Tags `v*` freigegeben ist.
+Gradle baut damit eine unsignierte Release-APK. Erst `apksigner` signiert sie und fragt dabei nach dem Passwort. Das Passwort steht so in keiner Datei, keiner Umgebungsvariable und nicht im Gradle-Prozess. Steht doch eines in `keystore.properties`, bricht das Skript ab.
 
 ## Schritt 5: Erstes signiertes Release
 
-1. `versionName` (und `versionCode`) in `app/build.gradle.kts` erhöhen, committen, pushen.
-2. Wie gewohnt ein annotiertes Tag anlegen und pushen (siehe Kopf von `release.yml`).
-3. Im fertigen Release prüfen:
-   - Es gibt zwei APKs: `blechakte-vX.Y.Z.apk` (Release) und `blechakte-vX.Y.Z-debug.apk`.
-   - Unter „Installation“ steht der Fingerabdruck, und er stimmt mit dem aus Schritt 2 überein.
-4. Die Release-APK auf einem Handy installieren und einmal durchklicken. Sie installiert sich **neben** der Debug-App, weil sie eine andere App-ID hat.
+1. Version und Notizen vorbereiten wie in [RELEASE.md](RELEASE.md) beschrieben.
+2. Im eigenen Terminal den Testlauf starten, zum Beispiel für `v0.8.0-beta`, und das Passwort eingeben:
 
-Schlägt der Schritt „Signatur der Release-APK prüfen“ fehl, ist meist ein Secret falsch (Passwort, Alias oder Base64 mit Zeilenumbrüchen). Secret neu anlegen, Tag löschen und neu pushen.
+   ```bash
+   DRY_RUN=1 scripts/release-lokal.sh v0.8.0-beta
+   ```
+
+   Die fertigen APKs liegen danach in `app/build/testlauf/`. Es müssen zwei sein: `blechakte-<Tag>.apk` (Release) und `blechakte-<Tag>-debug.apk`.
+3. Die Release-APK auf einem Handy installieren und einmal durchklicken. Sie installiert sich **neben** der Debug-App, weil sie eine andere App-ID hat.
+4. Den echten Lauf ohne `DRY_RUN=1` starten. Er baut und signiert neu, vergleicht den Fingerabdruck und legt erst danach Tag und Release an.
+5. Auf der Release-Seite prüfen, ob unter „Installation“ der richtige Fingerabdruck steht.
+
+Meldet das Skript „Signieren fehlgeschlagen“, ist das Passwort oder der Alias falsch. Es wurde dann noch nichts veröffentlicht, einfach neu starten.
 
 ## Schritt 6: Von der Testversion umziehen
 
@@ -110,27 +122,18 @@ Debug-App (`de.blechakte.debug`) und Release-App (`de.blechakte`) sind zwei getr
 4. Was nicht im Backup ist und neu eingerichtet werden muss: Tankerkönig-Schlüssel (Einstellungen), Standort- und Benachrichtigungserlaubnis, das Widget auf dem Startbildschirm.
 5. Erst danach die Debug-App deinstallieren.
 
-## Lokal signieren (nur bei Bedarf)
+## Signieren mit GitHub Actions (nicht eingerichtet)
 
-Normalerweise baut GitHub die Release-APK. Wer lokal signieren will, legt im Projektordner eine Datei `keystore.properties` an. Sie steht in `.gitignore` und wird nie eingecheckt:
-
-```properties
-storeFile=C:/Users/<Name>/Blechakte-Signatur/blechakte-release.jks
-storePassword=<Passwort>
-keyAlias=blechakte
-keyPassword=<Passwort>
-```
-
-Vorher prüfen, dass Git sie ignoriert: `git check-ignore -v keystore.properties` muss eine Zeile ausgeben. Dann `./gradlew assembleRelease`. Die Datei nach Gebrauch löschen.
+Der Workflow `.github/workflows/release.yml` könnte die Release-APK ebenfalls signieren. Dafür müssten Schlüssel und Passwort als Secrets bei GitHub liegen (`BLECHAKTE_KEYSTORE_BASE64`, `BLECHAKTE_KEYSTORE_PASSWORD`, `BLECHAKTE_KEY_ALIAS`, `BLECHAKTE_KEY_PASSWORD`). Wer Schreibrechte am Repository oder Zugriff auf das GitHub-Konto bekommt, könnte sie dann auslesen. Deshalb wird lokal signiert. Ohne diese Secrets baut der Workflow nur die Debug-APK.
 
 ## Notfälle
 
 **Passwort vergessen oder Datei verloren, keine Sicherung:** Bestehende Release-Installationen lassen sich nicht mehr aktualisieren. Es bleibt nur eine neue App-ID mit neuem Schlüssel; alle Nutzer ziehen per Backup um (wie Schritt 6). Genau dafür ist Schritt 3 da.
 
-**Verdacht, dass der Schlüssel in fremde Hände geraten ist** (Secret versehentlich veröffentlicht, PC kompromittiert):
+**Verdacht, dass der Schlüssel in fremde Hände geraten ist** (Datei versehentlich veröffentlicht, PC kompromittiert):
 
-1. Sofort die vier Secrets bei GitHub löschen.
-2. Den GitHub-Zugang absichern (Passwort ändern, Sitzungen und Tokens prüfen).
+1. Keine weiteren Releases mit diesem Schlüssel veröffentlichen.
+2. Den Rechner und den GitHub-Zugang absichern (Passwörter ändern, Sitzungen und Tokens prüfen).
 3. Einen neuen Schlüssel erzeugen (Schritte 1 bis 3) und mit `apksigner rotate` eine Schlüsselfolge („Lineage“) vom alten zum neuen Schlüssel anlegen. Updates mit dem neuen Schlüssel werden dann von bestehenden Installationen angenommen. Das setzt voraus, dass der alte Schlüssel noch vorhanden ist, und ist der Grund, warum die App mit Signaturschema v3 signiert wird.
 4. In der nächsten Release-Beschreibung offen darauf hinweisen und den neuen Fingerabdruck nennen.
 
@@ -138,9 +141,9 @@ Vorher prüfen, dass Git sie ignoriert: `git check-ignore -v keystore.properties
 
 - [ ] Passwort im Passwortmanager erzeugt
 - [ ] Schlüssel außerhalb des Projektordners erzeugt (`CN=Blechakte`, RSA 4096, 30000 Tage)
-- [ ] SHA-256-Fingerabdruck notiert
+- [ ] SHA-256-Fingerabdruck in `docs/signatur-sha256.txt` und im Passwortmanager
 - [ ] Drei Sicherungen angelegt, eine außer Haus, Wiederherstellung einmal geprüft
-- [ ] Vier Secrets bei GitHub angelegt, Zwischenablage geleert
+- [ ] `keystore.properties` angelegt, nur mit Pfad und Alias
 - [ ] Zwei-Faktor-Anmeldung bei GitHub und im Passwortmanager aktiv
 - [ ] Erstes signiertes Release gebaut, Fingerabdruck verglichen
 - [ ] Fingerabdruck in die README übernommen
