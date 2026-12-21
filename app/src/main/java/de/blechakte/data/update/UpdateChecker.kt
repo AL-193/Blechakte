@@ -25,16 +25,18 @@ sealed interface UpdateCheckResult {
  * wegklickbare Karte anbieten. Heruntergeladen wird nichts; die Karte verlinkt die Release-Seite.
  *
  * @param source wird bei jeder Abfrage neu geholt, damit Tests die Quelle im [de.blechakte.AppContainer] tauschen können
- * @param includePreReleases Testversion: auch Vorabversionen melden; Release-Version: nur stabile
+ * @param includePreReleases Testversion: immer auch Vorabversionen melden. Die Release-Version meldet sie nur, wenn sie
+ *   selbst eine ist (versionName mit Zusatz, z. B. `0.8.0-beta`); eine stabile Version erfährt nur von stabilen.
  */
 class UpdateChecker(
     private val settings: AppSettings,
     private val source: () -> ReleaseSource,
     val installedVersion: String,
-    private val includePreReleases: Boolean,
+    includePreReleases: Boolean,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val installed = AppVersion.parse(installedVersion)
+    private val reportPreReleases = includePreReleases || installed?.preRelease != null
     private val mutex = Mutex()
     private val _card = MutableStateFlow(currentCard())
 
@@ -68,7 +70,7 @@ class UpdateChecker(
         } catch (e: IOException) {
             return@withLock UpdateCheckResult.Failed(message(e))
         }
-        val newer = UpdateLogic.newerRelease(releases, own, includePreReleases)
+        val newer = UpdateLogic.newerRelease(releases, own, reportPreReleases)
         settings.availableUpdate = newer
         refresh()
         if (newer != null) UpdateCheckResult.Available(newer) else UpdateCheckResult.UpToDate
@@ -91,7 +93,7 @@ class UpdateChecker(
         val version = release.version ?: return null
         return release.takeIf {
             // Nach einem Update ist die gemerkte Version womöglich schon installiert.
-            version > own && (includePreReleases || !release.preRelease) && release.tag != settings.dismissedUpdateTag
+            version > own && (reportPreReleases || !release.preRelease) && release.tag != settings.dismissedUpdateTag
         }
     }
 

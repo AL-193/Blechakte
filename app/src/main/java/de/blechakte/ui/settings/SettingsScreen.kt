@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,9 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -194,18 +199,28 @@ fun SettingsScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = vm::checkForUpdate, enabled = vm.updateStatus != UpdateStatus.Checking) {
                 Text("Jetzt nach Updates suchen")
             }
-            when (val s = vm.updateStatus) {
-                null -> Unit
-                UpdateStatus.Checking -> Text("Suche läuft …", style = MaterialTheme.typography.bodyMedium)
-                is UpdateStatus.Done -> when (val r = s.result) {
-                    UpdateCheckResult.UpToDate ->
-                        Text("Du hast die neueste Version.", style = MaterialTheme.typography.bodyMedium)
-                    is UpdateCheckResult.Available -> {
-                        Text("${r.release.title} ist verfügbar.", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { runCatching { uriHandler.openUri(r.release.url) } }) { Text("Zur Release-Seite") }
+            // Das Ergebnis steht ganz unten; auf kleinen Bildschirmen läge es sonst unter dem Rand.
+            val resultInView = remember { BringIntoViewRequester() }
+            LaunchedEffect(vm.updateStatus) {
+                if (vm.updateStatus != null) {
+                    withFrameNanos { } // erst nach dem Layout ist die neue Höhe bekannt
+                    resultInView.bringIntoView()
+                }
+            }
+            Column(Modifier.bringIntoViewRequester(resultInView)) {
+                when (val s = vm.updateStatus) {
+                    null -> Unit
+                    UpdateStatus.Checking -> Text("Suche läuft …", style = MaterialTheme.typography.bodyMedium)
+                    is UpdateStatus.Done -> when (val r = s.result) {
+                        UpdateCheckResult.UpToDate ->
+                            Text("Du hast die neueste Version.", style = MaterialTheme.typography.bodyMedium)
+                        is UpdateCheckResult.Available -> {
+                            Text("${r.release.title} ist verfügbar.", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { runCatching { uriHandler.openUri(r.release.url) } }) { Text("Zur Release-Seite") }
+                        }
+                        is UpdateCheckResult.Failed ->
+                            Text("Prüfung nicht möglich: ${r.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     }
-                    is UpdateCheckResult.Failed ->
-                        Text("Prüfung nicht möglich: ${r.message}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
         }

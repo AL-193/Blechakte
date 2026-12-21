@@ -32,8 +32,9 @@ android {
         applicationId = "de.blechakte"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.7.0"
+        versionCode = 10
+        // Gleich dem Tag ohne „v“, samt Zusatz: Daran erkennt die App, ob sie selbst eine Vorabversion ist.
+        versionName = "0.8.0-beta"
         // Nur ARM (alle üblichen Handys). Die Texterkennung bringt je Architektur rund 10 MB mit;
         // ohne x86/x86_64 ist die App etwa 23 MB kleiner. Für einen x86-Emulator die Zeile vorübergehend entfernen.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
